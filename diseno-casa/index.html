@@ -63,10 +63,15 @@
   #stylesOpen { top: 16px; left: 50%; transform: translateX(-50%); }
   @media (max-width: 900px) { #stylesOpen { top: auto; bottom: 100px; } }
   @media (max-width: 600px) {
-    #stylesOpen { top: 16px; bottom: auto; left: auto; right: 16px; transform: none; }
+    /* el panel (o su botón) arriba y, siempre debajo, el botón del estilo: nunca se tapan */
+    #dock { position: fixed; top: 16px; left: 16px; right: 16px; z-index: 3; display: flex; flex-direction: column;
+            align-items: flex-start; gap: 8px; pointer-events: none; }
+    #dock > * { pointer-events: auto; }
+    #dock > #panel, #dock > .pill { position: relative; top: auto; left: auto; right: auto; bottom: auto; transform: none; }
+    #dock > #panel { align-self: stretch; max-width: none; }
     #styles { left: 16px; right: 16px; transform: none; bottom: 24px; gap: 4px; }
     #styles button[data-style] { flex: 1; font-size: 13px; padding: 9px 4px; white-space: nowrap; }
-    #panel { max-height: calc(100vh - 140px); overflow-y: auto; }
+    #panel { max-height: calc(100vh - 190px); overflow-y: auto; }
   }
 </style>
 <script type="importmap">
@@ -78,6 +83,7 @@
 </head>
 <body>
 <div id="app"></div>
+<div id="dock"><!-- en móvil: columna con el panel de vistas y, debajo, el botón del estilo -->
 <button id="panelOpen" class="pill" hidden aria-controls="panel" aria-expanded="false"><span>☰</span>Vistas y acabados</button>
 <div id="panel">
   <button class="min-btn" id="panelMin" aria-controls="panel" aria-label="Minimizar el panel" title="Minimizar">–</button>
@@ -103,6 +109,8 @@
     <span class="sw" style="background:#d3cdc1"></span><span>Garaje (nivel de calle)</span>
   </div>
 </div>
+<button id="stylesOpen" class="pill" hidden aria-controls="styles" aria-expanded="false"><span>◐</span><b id="stylesOpenName">Escandinavo</b></button>
+</div>
 <div id="hint"><span id="hintText">Arrastrar: girar · Rueda: zoom · Botón derecho: desplazar</span> · <span id="fps">– fps</span></div>
 <div id="room"></div>
 <div id="styles" role="group" aria-label="Estilo de decoración">
@@ -111,7 +119,6 @@
   <button data-style="familiar">Familiar</button>
   <button class="min-btn" id="stylesMin" aria-controls="styles" aria-label="Minimizar los estilos" title="Minimizar">–</button>
 </div>
-<button id="stylesOpen" class="pill" hidden aria-controls="styles" aria-expanded="false"><span>◐</span><b id="stylesOpenName">Escandinavo</b></button>
 <div id="styleName" aria-live="polite"></div>
 
 <script type="module">
