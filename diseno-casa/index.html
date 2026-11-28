@@ -48,6 +48,26 @@
   @media (max-width: 900px) { #styles { top: auto; bottom: 100px; } }
   body.walking canvas { cursor: grab; }
   body.walking.dragging canvas { cursor: grabbing; }
+  /* Minimizar / restaurar el panel de vistas y la barra de estilos */
+  [hidden] { display: none !important; }
+  #panel h1 { padding-right: 34px; }
+  .min-btn { width: 30px; height: 30px; padding: 0; border-radius: 50%; font-size: 18px; line-height: 1; display: grid;
+             place-items: center; background: var(--panel); flex: none; }
+  #panel .min-btn { position: absolute; top: 8px; right: 8px; }
+  #styles .min-btn { align-self: center; margin-left: 2px; }
+  .pill { position: fixed; z-index: 3; display: flex; align-items: center; gap: 8px; font-size: 14px; padding: 9px 14px;
+          border-radius: 999px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 2px 10px rgba(0,0,0,.12);
+          backdrop-filter: blur(6px); }
+  .pill span { font-size: 16px; line-height: 1; }
+  #panelOpen { top: 16px; left: 16px; }
+  #stylesOpen { top: 16px; left: 50%; transform: translateX(-50%); }
+  @media (max-width: 900px) { #stylesOpen { top: auto; bottom: 100px; } }
+  @media (max-width: 600px) {
+    #stylesOpen { top: 16px; bottom: auto; left: auto; right: 16px; transform: none; }
+    #styles { left: 16px; right: 16px; transform: none; bottom: 24px; gap: 4px; }
+    #styles button[data-style] { flex: 1; font-size: 13px; padding: 9px 4px; white-space: nowrap; }
+    #panel { max-height: calc(100vh - 140px); overflow-y: auto; }
+  }
 </style>
 <script type="importmap">
 { "imports": {
@@ -58,7 +78,9 @@
 </head>
 <body>
 <div id="app"></div>
+<button id="panelOpen" class="pill" hidden aria-controls="panel" aria-expanded="false"><span>☰</span>Vistas y acabados</button>
 <div id="panel">
+  <button class="min-btn" id="panelMin" aria-controls="panel" aria-label="Minimizar el panel" title="Minimizar">–</button>
   <h1>Vivienda unifamiliar · planta superior</h1>
   <p>126,30 m² útiles · paredes de 2,70 m. Debajo: planta inferior y garaje a nivel de calle. Desde dentro se pone el techo y la luz entra solo por las ventanas.</p>
   <div class="row">
@@ -87,7 +109,9 @@
   <button data-style="escandinavo" class="active">Escandinavo</button>
   <button data-style="lujo">Lujo moderno</button>
   <button data-style="familiar">Familiar</button>
+  <button class="min-btn" id="stylesMin" aria-controls="styles" aria-label="Minimizar los estilos" title="Minimizar">–</button>
 </div>
+<button id="stylesOpen" class="pill" hidden aria-controls="styles" aria-expanded="false"><span>◐</span><b id="stylesOpenName">Escandinavo</b></button>
 <div id="styleName" aria-live="polite"></div>
 
 <script type="module">
@@ -1303,8 +1327,9 @@ const styleNameEl = document.getElementById('styleName');
 let styleNameTimer = null;
 function setStyle(name, instant = false) {
   if (!LIGHT[name]) return;
-  document.querySelectorAll('#styles button').forEach(b => b.classList.toggle('active', b.dataset.style === name));
+  document.querySelectorAll('#styles button[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === name));
   styleNameEl.textContent = STYLE_LABEL[name];
+  document.getElementById('stylesOpenName').textContent = STYLE_LABEL[name];
   styleNameEl.classList.add('on');
   clearTimeout(styleNameTimer); styleNameTimer = setTimeout(() => styleNameEl.classList.remove('on'), 2000);
   if (name === style && !styleFx) return;
@@ -1338,7 +1363,25 @@ function styleStep(now) {
   applyLighting();
   if (k >= 1) { styleFx = null; refreshShadows(); }
 }
-document.querySelectorAll('#styles button').forEach(b => { b.onclick = () => setStyle(b.dataset.style); });
+document.querySelectorAll('#styles button[data-style]').forEach(b => { b.onclick = () => setStyle(b.dataset.style); });
+
+// Minimizar / restaurar el panel de vistas y la barra de estilos (se recuerda en este navegador)
+function collapsible(boxId, minId, openId, key) {
+  const box = document.getElementById(boxId), min = document.getElementById(minId), open = document.getElementById(openId);
+  const set = (collapsed, save = true) => {
+    box.hidden = collapsed; open.hidden = !collapsed;
+    open.setAttribute('aria-expanded', String(!collapsed));
+    if (save) { try { localStorage.setItem(key, collapsed ? '1' : '0'); } catch (e) {} }
+    (collapsed ? open : min).focus({ preventScroll: true });
+  };
+  min.onclick = () => set(true);
+  open.onclick = () => set(false);
+  let saved = null;
+  try { saved = localStorage.getItem(key); } catch (e) {}
+  if (saved === '1') { box.hidden = true; open.hidden = false; open.setAttribute('aria-expanded', 'false'); }
+}
+collapsible('panel', 'panelMin', 'panelOpen', 'ui.panelMin');
+collapsible('styles', 'stylesMin', 'stylesOpen', 'ui.stylesMin');
 // precompila los materiales de los tres estilos para que el primer cambio no dé tirones
 for (const s in styleGroups) styleGroups[s].visible = true;
 renderer.compile(scene, camera);
