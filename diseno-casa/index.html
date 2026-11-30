@@ -88,7 +88,7 @@
 <div id="panel">
   <button class="min-btn" id="panelMin" aria-controls="panel" aria-label="Minimizar el panel" title="Minimizar">–</button>
   <h1>Vivienda unifamiliar · planta superior</h1>
-  <p>126,30 m² útiles · paredes de 2,70 m. Debajo: planta inferior y garaje a nivel de calle. Desde dentro se pone el techo y la luz entra solo por las ventanas.</p>
+  <p>126,30 m² útiles · paredes de 2,70 m (salón: 5 m, con lucernario). Debajo: planta inferior y garaje a nivel de calle. Desde dentro se pone el techo y la luz entra solo por las ventanas.</p>
   <div class="row">
     <button id="vTop">Vista superior</button>
     <button id="v3d">Vista 3D</button>
@@ -324,7 +324,7 @@ const obstacles = [];
 const addObstacle = (dir, s0, s1, c0, c1) =>
   obstacles.push(dir === 'H' ? { u0: s0, u1: s1, v0: c0, v1: c1 } : { u0: c0, u1: c1, v0: s0, v1: s1 });
 
-function wall(dir, c0, c1, a0, a1, holes = []) {
+function wall(dir, c0, c1, a0, a1, holes = [], y0 = 0, y1 = H) {
   const put = (s0, s1, y0, y1, m = mat.wall, sh = true) => {
     if (s1 - s0 < 1e-3 || y1 - y0 < 1e-3) return;
     if (dir === 'H') box(s0, s1, y0, y1, c0, c1, m, sh); else box(c0, c1, y0, y1, s0, s1, m, sh);
@@ -333,11 +333,11 @@ function wall(dir, c0, c1, a0, a1, holes = []) {
   const sorted = [...holes].sort((p, q) => p.a - q.a);
   let cur = a0;
   for (const h of sorted) {
-    put(cur, h.a, 0, H);
-    put(h.a, h.b, 0, h.sill);
-    put(h.a, h.b, h.top, H);
+    put(cur, h.a, y0, y1);
+    put(h.a, h.b, y0, h.sill);
+    put(h.a, h.b, h.top, y1);
     if (h.glass) {
-      addObstacle(dir, h.a, h.b, c0, c1);                          // el vidrio tampoco se atraviesa
+      if (h.sill < 1.5) addObstacle(dir, h.a, h.b, c0, c1);         // el vidrio tampoco se atraviesa (si está a la altura del cuerpo)
       const mid = (c0 + c1) / 2;
       if (dir === 'H') box(h.a, h.b, h.sill, h.top, mid - 0.012, mid + 0.012, mat.glass, false);
       else box(mid - 0.012, mid + 0.012, h.sill, h.top, h.a, h.b, mat.glass, false);
@@ -347,33 +347,41 @@ function wall(dir, c0, c1, a0, a1, holes = []) {
                                                   : box(mid - fd, mid + fd, y0, y1, s0, s1, mat.frame, false);
       bar(h.a, h.b, h.sill, h.sill + fw); bar(h.a, h.b, h.top - fw, h.top);
       bar(h.a, h.a + fw, h.sill, h.top); bar(h.b - fw, h.b, h.sill, h.top);
-      if (h.b - h.a > 1.6) { const m2 = (h.a + h.b) / 2; bar(m2 - fw / 2, m2 + fw / 2, h.sill, h.top); }
+      const panes = h.panes ?? (h.b - h.a > 1.6 ? 2 : 1);
+      for (let k = 1; k < panes; k++) { const m2 = h.a + (h.b - h.a) * k / panes; bar(m2 - fw / 2, m2 + fw / 2, h.sill, h.top); }
     }
     cur = h.b;
   }
-  put(cur, a1, 0, H);
+  put(cur, a1, y0, y1);
   // canto superior oscuro para leer el trazado desde arriba
   const t = 0.012;
-  if (dir === 'H') box(a0, a1, H, H + t, c0, c1, mat.wallTop, false);
-  else box(c0, c1, H, H + t, a0, a1, mat.wallTop, false);
+  if (dir === 'H') box(a0, a1, y1, y1 + t, c0, c1, mat.wallTop, false);
+  else box(c0, c1, y1, y1 + t, a0, a1, mat.wallTop, false);
 }
 
 // --- Muros exteriores ------------------------------------------------------
-wall('H', 0, 0.33, 1.19, 8.29, [slide(2.83, 7.85)]);                      // fondo del salón: ventanal ~5 m
-wall('V', 1.19, 1.54, 0, 8.60, [door(7.70, 8.50)]);                       // izquierda salón + recibidor (entrada)
-wall('V', 7.96, 8.29, 0.33, 6.77, [win(0.43, 1.43), win(5.45, 6.45)]);   // derecha salón: 2 ventanas
+// El salón-comedor-cocina tiene 5 m de altura libre (el resto de la vivienda, 2,70 m)
+const HM = 5.0;
+wall('H', 0, 0.33, 1.19, 8.29, [slide(2.83, 7.85)], 0, HM);               // fondo del salón: ventanal ~5 m
+wall('V', 1.19, 1.54, 0, 6.54, [], 0, HM);                                // izquierda salón (pared de la cocina)
+wall('V', 1.19, 1.54, 6.54, 8.60, [door(7.70, 8.50)]);                    // izquierda recibidor (entrada)
+wall('V', 7.96, 8.29, 0.33, 6.77, [win(0.43, 1.43), win(5.45, 6.45)], 0, HM); // derecha salón: 2 ventanas
+// Lucernario: la parte del muro del salón que sobresale por encima del resto de la casa
+// es una banda de vidrio a todo lo ancho, para que entre más luz natural
+wall('H', 6.44, 6.54, 1.54, 7.96, [{ ...win(1.64, 7.86, 3.05, 4.80), panes: 6 }], H, HM);
 wall('H', 6.44, 6.77, 7.25, 7.96, [win(7.35, 7.90)]);                     // esquina salón / zona de juegos
 wall('V', 6.95, 7.25, 6.44, 12.76, [win(7.47, 8.48), win(10.93, 12.71, 0, 2.4)]); // D1 y H3 (arranca en el tabique del salón, sin hueco junto a la puerta)
 wall('H', 12.76, 13.06, 6.95, 7.80);                                      // quiebro de fachada
 wall('V', 7.45, 7.80, 13.06, 21.53, [win(14.84, 15.90), win(16.68, 17.52)]); // H2 y vestidor
 wall('H', 21.08, 21.53, 1.19, 7.45, [slide(3.87, 7.40)]);                 // fachada a calle: ventanal H1
 wall('V', 1.19, 1.54, 16.27, 21.08, [win(17.06, 18.07, 1.5, 2.1)]);       // B2 (izquierda)
-wall('V', 0, 0.35, 8.60, 16.27, [win(10.03, 10.70, 1.5, 2.1), win(12.17, 12.77, 1.5, 2.1), win(14.80, 15.80)]); // B1, ZR, H4
+wall('V', 0, 0.35, 8.60, 16.27, [win(10.03, 10.70, 1.5, 2.1), win(12.17, 12.77, 1.5, 2.1), win(15.15, 15.75, 0.8, 2.4)]); // B1, ZR, H4 (ventana alargada junto a la esquina)
 wall('H', 8.60, 8.93, 0, 1.19);                                           // B1 frente al porche T2
-wall('H', 15.92, 16.27, 0, 1.54);                                         // esquina H4 / B2
+wall('H', 15.92, 16.27, 0, 1.54, [win(0.52, 1.12, 0.8, 2.4)]);            // esquina H4 / B2: 2.ª ventana alargada de H4
 
 // --- Tabiques interiores -----------------------------------------------------
-wall('H', 6.44, 6.54, 1.54, 6.95, [door(3.25, 4.10), door(5.60, 6.90)]);  // salón ↔ recibidor (corredera) y ↔ D1 (doble corredera oculta)
+wall('H', 6.44, 6.54, 1.54, 6.95, [door(3.25, 4.10), door(4.34, 5.64)]);  // salón ↔ recibidor (corredera) y ↔ D1: corredera oculta
+//   en el tramo de la derecha; el hueco queda en línea con la isla para ver toda la zona de juegos al cocinar
 wall('V', 4.14, 4.24, 6.54, 8.53);                                        // recibidor | D1
 wall('H', 8.53, 8.63, 1.19, 3.13);                                        // recibidor | B1
 wall('H', 8.53, 8.63, 4.24, 6.95);                                        // D1 | H3
@@ -386,6 +394,7 @@ wall('H', 15.92, 16.05, 1.54, 7.45, [door(3.18, 4.05)]);                  // H4/
 wall('V', 3.03, 3.13, 16.05, 18.15, [door(17.10, 17.95)]);                // B2 ↔ vestidor (corredera)
 wall('H', 18.10, 18.20, 3.13, 7.45, [door(3.50, 4.60)]);                  // vestidor ↔ H1 (corredera)
 wall('V', 3.23, 3.33, 18.20, 21.08);                                      // B2 | H1
+wall('H', 16.95, 17.02, 1.54, 3.03, [door(1.64, 2.34)]);                  // B2: cabina del inodoro (puerta corredera)
 
 // --- Niveles inferiores ------------------------------------------------------
 //   Calle · garaje · planta inferior · planta superior
@@ -448,8 +457,8 @@ const rooms = [
   ['B1',  'Baño 1',               '4,78',  mat.wet,    0.35, 3.03, 8.93, 10.75],
   ['ZR',  'Lavado',               '5,28',  mat.wet,    0.35, 3.03, 10.85, 12.83],
   ['H4',  'Despacho',             '8,01',  mat.bed,    0.35, 3.03, 12.93, 15.92],
-  ['H3',  'Infantil',             '11,23', mat.bed,    4.24, 6.95, 8.63, 12.76],
-  ['H2',  'Infantil',             '9,14',  mat.bed,    4.24, 7.45, 12.86, 15.92],
+  ['H3',  'Invitados',            '11,23', mat.bed,    4.24, 6.95, 8.63, 12.76],
+  ['H2',  'Niños',                '9,14',  mat.bed,    4.24, 7.45, 12.86, 15.92],
   ['VE',  'Vestidor',             '9,15',  mat.bed,    3.13, 7.45, 16.05, 18.10],
   ['B2',  'Baño 2',               '8,23',  mat.wet,    1.54, 3.03, 16.05, 18.15],
   ['H1',  'Matrimonio',           '12,18', mat.bed,    3.33, 7.45, 18.20, 21.08],
@@ -489,6 +498,8 @@ clad('H', 21.08 - CL, 21.08, 1.54, 3.23);
 clad('V', 1.54, 1.54 + CL, 16.05, 21.08, [win(17.06, 18.07, 1.5, 2.1)]);
 clad('V', 3.03 - CL, 3.03, 16.05, 18.15, [door(17.10, 17.95)]);
 clad('V', 3.23 - CL, 3.23, 18.15, 21.08);
+clad('H', 16.95 - CL, 16.95, 1.54, 3.03, [door(1.64, 2.34)]);
+clad('H', 17.02, 17.02 + CL, 1.54, 3.03, [door(1.64, 2.34)]);
 
 // --- Terreno en tres niveles ---------------------------------------------------
 const BACK = -15.96, LEFT = -1.94, RIGHT = 10.70, STREET = 28.40;
@@ -608,6 +619,14 @@ const fm = {
   terracotta: M(0xc57b57, { roughness: 0.9 }),
   rod:    M(0x222222, { roughness: 0.5, metalness: 0.4 }), // barras de cortina
 };
+// Espejo: azul plata claro con reflejos en diagonal
+fm.mirror = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.2, map: canvasTex((g, S) => {
+  const gr = g.createLinearGradient(0, 0, S, S); gr.addColorStop(0, '#f4f8fa'); gr.addColorStop(0.5, '#cfdbe2'); gr.addColorStop(1, '#e6eef2');
+  g.fillStyle = gr; g.fillRect(0, 0, S, S);
+  g.fillStyle = 'rgba(255,255,255,0.55)';
+  for (const [x, w] of [[0.15, 0.10], [0.32, 0.04], [0.62, 0.07]]) { g.beginPath(); g.moveTo(x * S, S); g.lineTo((x + w) * S, S); g.lineTo((x + w + 0.45) * S, 0); g.lineTo((x + 0.45) * S, 0); g.fill(); }
+}, 256) });
+
 // las encimeras llevan una veta suave de piedra en todos los estilos
 fm.quartz.map = marbleTex.clone(); fm.quartz.map.needsUpdate = true; fm.quartz.map.repeat.set(0.8, 0.8);
 // Pantallas de lámpara: lino que se ilumina por la noche
@@ -703,7 +722,7 @@ function floorLamp(u, v) {                               // lámpara de pie de l
   const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.22, 0.32, 28, 1, true), lampMat); sh.position.set(u - CX, 1.55, v - CZ); addTo.add(sh);
 }
 function pendant(u, v, y = 1.75) {                       // colgante sobre la isla
-  cyl(u, v, 0.004, y + 0.18, H, fm.black, 6);
+  cyl(u, v, 0.004, y + 0.18, HM, fm.black, 6);
   const sh = new THREE.Mesh(new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), lampMat);
   sh.position.set(u - CX, y, v - CZ); sh.castShadow = true; addTo.add(sh);
 }
@@ -755,7 +774,7 @@ function chair(u, v, rot = 0, m = fm.oak) {             // silla sencilla
 }
 function stool(u, v) { cyl(u, v, 0.18, 0.62, 0.66, fm.oak); cyl(u, v, 0.025, 0.02, 0.62, fm.black, 8); }
 function plant(u, v, h = 1.1) { cyl(u, v, 0.18, 0.02, 0.38, fm.white); const s = new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12), fm.plant); s.position.set(u - CX, h - 0.25, v - CZ); s.castShadow = true; addTo.add(s); }
-function wardrobe(u0, u1, v0, v1, h = 2.4) {           // armario modular de 0,60 m de fondo
+function wardrobe(u0, u1, v0, v1, h = H) {             // armario modular de 0,60 m de fondo, hasta el techo
   f(u0, u1, 0.02, h, v0, v1, fm.white);
   const along = (u1 - u0) > (v1 - v0);
   const L = along ? u1 - u0 : v1 - v0, n = Math.max(1, Math.round(L / 0.5));
@@ -788,23 +807,80 @@ function vanity(u0, u1, v0, v1, sinks = 1) {             // mueble de lavabo sus
   }
 }
 
+function showerSet(uWall, dir, v) {                      // grifería de ducha: rociador de techo, barra y mezclador
+  const span = (d) => [Math.min(uWall, uWall + dir * d), Math.max(uWall, uWall + dir * d)];
+  let [a, b] = span(0.02); f(a, b, 1.00, 2.08, v - 0.012, v + 0.012, fm.steel);   // barra
+  [a, b] = span(0.32); f(a, b, 2.06, 2.08, v - 0.012, v + 0.012, fm.steel);      // brazo
+  cyl(uWall + dir * 0.32, v, 0.12, 2.02, 2.05, fm.steel, 28);                    // rociador
+  [a, b] = span(0.05); f(a, b, 1.05, 1.20, v - 0.09, v + 0.09, fm.steel);        // mezclador
+}
+function frontLoader(u0, u1, v1, y = 0) {                // lavadora / secadora de carga frontal (frente hacia +v)
+  f(u0, u1, y + 0.02, y + 0.85, v1 - 0.58, v1, fm.white);
+  const uc = (u0 + u1) / 2;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.025, 12, 32), fm.steel);
+  ring.position.set(uc - CX, y + 0.45, v1 + 0.01 - CZ); addTo.add(ring);
+  const door = new THREE.Mesh(new THREE.CircleGeometry(0.17, 32), fm.screen);
+  door.position.set(uc - CX, y + 0.45, v1 + 0.004 - CZ); addTo.add(door);
+  f(u0 + 0.04, u0 + 0.22, y + 0.74, y + 0.80, v1, v1 + 0.005, fm.greyLt);   // cajetín / panel
+  cyl(u1 - 0.10, v1 + 0.01, 0.03, y + 0.76, y + 0.78, fm.steel, 16);
+}
+function showerSetH(vWall, dir, u) {                     // grifería de ducha en un muro que corre a lo largo de u
+  const span = (d) => [Math.min(vWall, vWall + dir * d), Math.max(vWall, vWall + dir * d)];
+  let [a, b] = span(0.02); f(u - 0.012, u + 0.012, 1.00, 2.08, a, b, fm.steel);   // barra
+  [a, b] = span(0.32); f(u - 0.012, u + 0.012, 2.06, 2.08, a, b, fm.steel);      // brazo
+  cyl(u, vWall + dir * 0.32, 0.12, 2.02, 2.05, fm.steel, 28);                    // rociador
+  [a, b] = span(0.05); f(u - 0.09, u + 0.09, 1.05, 1.20, a, b, fm.steel);        // mezclador
+}
+// Dibuja piezas giradas: draw() trabaja en coordenadas centradas en (CX, CZ) y el grupo se lleva a (u, v)
+function placeRotated(u, v, ang, draw) {
+  const g = new THREE.Group(), prev = addTo;
+  prev.add(g); addTo = g; draw(); addTo = prev;
+  g.rotation.y = ang; g.position.set(u - CX, 0, v - CZ);
+}
+function figure(u, v, y, m, h = 0.18) {                  // figura de colección (cuerpo + cabeza)
+  cyl(u, v, 0.035, y, y + 0.012, fm.black, 16);
+  rbox(u - 0.03, u + 0.03, y + 0.012, y + h * 0.7, v - 0.022, v + 0.022, m, 0.012);
+  sphere(u, y + h * 0.7 + 0.035, v, 0.038, m, 14);
+}
+
 // --- MEC · Comedor-estar-cocina (u 1,54–7,96 · v 0,33–6,44) -----------------
-// Cocina lineal en la pared izquierda: bajos blancos, altos gris perla, encimera de cuarzo
-f(1.54, 2.14, 0.10, 0.88, 0.95, 4.35, fm.kWhite);       // bajos
-f(1.54, 2.08, 0.02, 0.10, 0.95, 4.35, fm.groove);       // zócalo retranqueado
-for (let v = 0.95 + 0.6; v < 4.35; v += 0.6) f(2.139, 2.145, 0.12, 0.86, v - 0.003, v + 0.003, fm.groove); // juntas de puertas
-f(2.139, 2.145, 0.60, 0.606, 0.95, 4.35, fm.groove);    // junta cajón superior
-rbox(1.54, 2.18, 0.88, 0.92, 0.95, 4.35, fm.quartz, 0.008);
-f(1.54, 1.555, 0.92, 1.50, 0.95, 4.35, fm.quartz);      // frontal de cuarzo
-f(1.72, 2.04, 0.905, 0.925, 2.25, 2.85, fm.steel);      // fregadero bajo encimera
-cyl(1.64, 2.55, 0.018, 0.92, 1.22, fm.steel, 12);       // grifo
-f(1.64, 1.80, 1.20, 1.22, 2.54, 2.56, fm.steel);
-f(1.54, 1.90, 1.50, 2.30, 0.95, 4.35, fm.kGrey);        // muebles altos gris perla
-for (let v = 0.95 + 0.6; v < 4.35; v += 0.6) f(1.899, 1.905, 1.52, 2.28, v - 0.003, v + 0.003, fm.groove);
-f(1.54, 2.16, 0.02, 2.40, 4.35, 5.55, fm.kWhite);       // columna nevera + hornos
-f(2.159, 2.165, 0.04, 2.38, 4.95, 4.956, fm.groove);
-f(2.15, 2.17, 1.10, 1.70, 4.98, 5.50, fm.black);        // horno
-f(2.15, 2.17, 1.72, 2.05, 4.98, 5.50, fm.black);        // microondas
+// Cocina lineal en toda la pared izquierda (v 0,33–6,44), de la entrada hacia el jardín:
+//   nevera de 70 en hueco de 80 · armario de una puerta · bajos + encimera + altos (pila junto al armario)
+//   · columna de doble horno con cajones · armario alto pegado a la pared del fondo
+//   Los muebles altos llegan a 2,70 m, la altura del resto de la vivienda.
+const KT = 2.70;                                         // coronación de los muebles altos de cocina
+const KD = 2.16;                                         // frente de columnas (0,62 m de fondo)
+// nevera
+f(1.54, KD, 0.02, KT, 6.40, 6.44, fm.kWhite);           // costado
+f(1.56, 2.20, 0.02, 2.00, 5.69, 6.39, fm.steel);        // nevera 70 × 200 de acero
+f(2.20, 2.22, 0.90, 1.80, 5.75, 5.77, fm.black);        // tirador
+f(2.199, 2.203, 0.02, 2.00, 6.04, 6.045, fm.groove);    // junta congelador / frigorífico
+f(1.54, KD, 2.02, KT, 5.64, 6.40, fm.kWhite);           // armario sobre la nevera
+// armario de una puerta
+f(1.54, KD, 0.02, KT, 5.04, 5.64, fm.kWhite);
+f(KD - 0.001, KD + 0.005, 0.04, KT - 0.02, 5.636, 5.64, fm.groove);
+f(KD, KD + 0.02, 0.95, 1.45, 5.10, 5.12, fm.steel);     // tirador
+// bajos, encimera y altos
+f(1.54, 2.14, 0.10, 0.88, 1.53, 5.04, fm.kWhite);       // bajos
+f(1.54, 2.08, 0.02, 0.10, 1.53, 5.04, fm.groove);       // zócalo retranqueado
+for (let v = 1.53 + 0.585; v < 5.0; v += 0.585) f(2.139, 2.145, 0.12, 0.86, v - 0.003, v + 0.003, fm.groove); // juntas de puertas
+f(2.139, 2.145, 0.60, 0.606, 1.53, 5.04, fm.groove);    // junta cajón superior
+rbox(1.54, 2.18, 0.88, 0.92, 1.53, 5.04, fm.quartz, 0.008);
+f(1.54, 1.555, 0.92, 1.50, 1.53, 5.04, fm.quartz);      // frontal de cuarzo
+f(1.72, 2.04, 0.905, 0.925, 4.10, 4.70, fm.steel);      // fregadero bajo encimera, junto al armario
+cyl(1.64, 4.40, 0.018, 0.92, 1.22, fm.steel, 12);       // grifo
+f(1.64, 1.80, 1.20, 1.22, 4.39, 4.41, fm.steel);
+f(1.54, 1.90, 1.50, KT, 1.53, 5.04, fm.kGrey);          // muebles altos gris perla hasta 2,70 m
+for (let v = 1.53 + 0.585; v < 5.0; v += 0.585) f(1.899, 1.905, 1.52, KT - 0.02, v - 0.003, v + 0.003, fm.groove);
+// columna de doble horno: cajones abajo, dos hornos y armario arriba
+f(1.54, KD, 0.02, KT, 0.93, 1.53, fm.kWhite);
+for (const y of [0.30, 0.56, 2.10]) f(KD - 0.001, KD + 0.005, y - 0.003, y + 0.003, 0.95, 1.51, fm.groove);
+f(KD - 0.01, KD + 0.01, 0.82, 1.42, 0.97, 1.49, fm.black);   // horno
+f(KD - 0.01, KD + 0.01, 1.46, 2.04, 0.97, 1.49, fm.black);   // segundo horno
+for (const y of [1.36, 1.98]) f(KD + 0.01, KD + 0.03, y, y + 0.02, 1.00, 1.46, fm.steel); // tiradores de los hornos
+// armario alto pegado a la pared del fondo
+f(1.54, KD, 0.02, KT, 0.33, 0.93, fm.kWhite);
+f(KD - 0.001, KD + 0.005, 0.04, KT - 0.02, 0.627, 0.633, fm.groove);
 // Isla (centrada entre la cocina y el sofá, alineada con el frente de cocina v 0,95–4,35):
 //   su cuerpo, encimera, lámparas colgantes, el sofá, la mesa de centro, la alfombra y las camas
 //   cambian de forma con el estilo → ver «Estilos» más abajo. Aquí solo lo común.
@@ -823,8 +899,8 @@ bookStack(7.73, 1.95, 0.47, 2, 6);
 plant(7.60, 1.58, 1.0);                                 // planta junto a la ventana
 
 // --- RE · Recibidor --------------------------------------------------------
-f(1.56, 2.96, 0.02, 0.90, 8.18, 8.53, fm.white);        // zapatero
-f(1.58, 2.94, 1.30, 2.10, 8.51, 8.53, fm.greyLt);       // espejo
+f(1.95, 3.15, 0.02, 0.90, 6.54, 6.89, fm.white);        // zapatero, en el tabique del salón
+f(2.00, 3.10, 1.30, 2.10, 6.54, 6.56, fm.mirror);       // espejo
 f(1.56, 1.60, 1.70, 1.75, 6.75, 7.50, fm.black);        // colgador
 
 // --- D1 · Zona de juegos -----------------------------------------------------
@@ -834,68 +910,103 @@ f(5.30, 6.00, 0.40, 0.43, 7.20, 7.90, fm.white);        // mesita infantil
 f(5.33, 5.36, 0.02, 0.40, 7.23, 7.26, fm.white); f(5.94, 5.97, 0.02, 0.40, 7.84, 7.87, fm.white);
 cyl(6.45, 7.45, 0.32, 0.02, 0.40, fm.ochre); cyl(6.45, 8.15, 0.30, 0.02, 0.40, fm.blue); // pufs
 
-// --- B1 · Baño 1 (bañera) ------------------------------------------------------
-f(0.35, 1.07, 0.02, 0.55, 8.95, 10.65, fm.ceramic);     // bañera 170 × 70
-f(0.45, 0.97, 0.40, 0.56, 9.05, 10.55, fm.blue);        // agua (indicativo)
+// --- B1 · Baño 1 (ducha donde estaba la bañera) ------------------------------------
+f(0.35, 1.07, 0.02, 0.05, 8.95, 10.73, fm.stone);       // plato de ducha 70 × 178
+f(1.06, 1.08, 0.05, 2.00, 9.75, 10.73, mat.glass);      // mampara fija
+showerSetH(8.93, +1, 0.71);                             // grifería en la pared del lavabo y el espejo
+f(1.10, 3.03, 0.02, H, 10.50, 10.75, fm.white);         // armario de poco fondo (25 cm) hasta el techo
+for (const u of [1.58, 2.06, 2.55]) f(u - 0.003, u + 0.003, 0.04, H - 0.02, 10.495, 10.50, fm.groove);
 wc(1.55, 8.93, 's');
 vanity(2.05, 2.95, 8.93, 9.43);
-f(2.10, 2.90, 1.10, 1.80, 8.93, 8.95, fm.greyLt);       // espejo
+f(2.10, 2.90, 1.10, 1.80, 8.93, 8.95, fm.mirror);       // espejo
 
-// --- ZR · Zona de lavado ---------------------------------------------------------
-f(0.35, 0.97, 0.02, 0.85, 10.95, 11.55, fm.white);      // lavadora
-f(0.35, 0.97, 0.85, 1.70, 10.95, 11.55, fm.white);      // secadora apilada
-cyl(0.66, 11.25, 0.20, 0.35, 0.36, fm.black); cyl(0.66, 11.25, 0.20, 1.20, 1.21, fm.black);
-f(0.35, 0.97, 0.02, 0.90, 11.60, 12.60, fm.white);      // mueble con pila de lavar
-f(0.35, 0.99, 0.90, 0.93, 11.60, 12.60, fm.stone);
-f(0.35, 0.67, 1.50, 2.10, 10.95, 12.60, fm.white);      // armarios altos
-f(2.40, 3.00, 0.02, 2.20, 10.90, 11.45, fm.white);      // armario escobero
+// --- ZR · Zona de lavado (u 0,35–3,03 · v 10,85–12,83) ---------------------------------
+//   todo en una pared: torre lavadora + secadora, encimera con pila y escobero; el resto queda libre
+frontLoader(0.37, 0.97, 11.47);                         // lavadora
+frontLoader(0.37, 0.97, 11.47, 0.85);                   // secadora encima (en torre)
+f(0.35, 0.97, 1.75, H, 10.85, 11.20, fm.white);         // armario sobre la torre
+f(0.99, 2.30, 0.02, 0.87, 10.87, 11.47, fm.white);      // mueble bajo la pila: detergentes
+f(1.645, 1.65, 0.04, 0.85, 11.47, 11.475, fm.groove);
+rbox(0.99, 2.33, 0.87, 0.90, 10.85, 11.50, fm.quartz, 0.008); // encimera
+f(1.35, 1.95, 0.86, 0.905, 10.97, 11.40, fm.steel);     // pila de lavar
+cyl(1.65, 10.91, 0.015, 0.90, 1.18, fm.steel, 12); f(1.64, 1.66, 1.16, 1.18, 10.91, 11.08, fm.steel); // grifo
+f(0.99, 2.30, 1.50, H, 10.85, 11.20, fm.white);         // armarios altos (pinzas, perchas, plancha)
+for (const u of [1.43, 1.87]) f(u - 0.003, u + 0.003, 1.52, H - 0.02, 11.20, 11.205, fm.groove);
+[[2.05, 0.05, 0.22, fm.blue], [2.16, 0.045, 0.18, fm.ochre], [2.25, 0.04, 0.15, fm.white]]
+  .forEach(([u, r, h, m]) => cyl(u, 11.05, r, 0.90, 0.90 + h, m, 16)); // botes de detergente
+f(2.35, 3.00, 0.02, H, 10.87, 11.45, fm.white);         // armario escobero (fregona, escoba, tabla de planchar)
+f(2.67, 2.68, 0.04, H - 0.02, 11.45, 11.455, fm.groove);
 
-// --- H4 · Despacho -------------------------------------------------------------------
-desk(0.37, 1.07, 13.90, 15.70);                         // mesa bajo la ventana
-f(0.40, 0.42, 0.75, 1.15, 14.30, 14.95, fm.screen);     // monitor
-chair(1.45, 14.80, -Math.PI / 2, fm.black);
-// librería con libros (5 baldas)
+// --- H4 · Despacho (u 0,35–3,03 · v 12,93–15,92) --------------------------------------
+//   mesa en la esquina de las dos ventanas, sofá pequeño frente a la tele para la consola,
+//   y estantería de pared a pared para libros y figuras
+desk(0.40, 1.80, 15.30, 15.90);
+f(0.85, 1.45, 0.80, 1.15, 15.80, 15.82, fm.screen);     // monitor
+f(1.12, 1.18, 0.75, 0.80, 15.76, 15.84, fm.black);
+f(0.95, 1.35, 0.75, 0.765, 15.45, 15.60, fm.greyLt);    // teclado
+chair(1.12, 14.95, 0, fm.black);
+tableLamp(0.58, 15.72, 0.75);
+lampLight(0.60, 1.2, 15.60, 8);
+// estantería (5 baldas) en la pared del fondo: libros y figuras
 f(0.60, 0.63, 0.02, 2.00, 12.93, 13.28, fm.white); f(2.77, 2.80, 0.02, 2.00, 12.93, 13.28, fm.white);
 f(0.60, 2.80, 0.02, 2.00, 12.93, 12.95, fm.white);
+const figMats = [fm.ochre, fm.blue, fm.green, M(0xc0392b, { roughness: 0.5 }), fm.black, fm.white];
 for (let i = 0; i < 5; i++) {
   const y = 0.02 + i * 0.4;
   f(0.60, 2.80, y, y + 0.025, 12.93, 13.28, fm.white);
-  books(0.66, i === 2 ? 1.9 : 2.74, y + 0.025, 12.97, 13.25, 'u', 20 + i);
+  const end = i === 2 ? 1.75 : i === 4 ? 1.40 : 2.74;
+  books(0.66, end, y + 0.025, 12.97, 13.25, 'u', 20 + i);
+  if (end < 2.7) for (let k = 0, u = end + 0.12; u < 2.70; u += 0.17, k++) figure(u, 13.12, y + 0.025, figMats[(k + i) % figMats.length], 0.16 + (k % 3) * 0.04);
 }
 f(0.60, 2.80, 1.975, 2.00, 12.93, 13.28, fm.white);
-vase(2.45, 13.12, 0.825, 0.2);
-tableLamp(0.62, 15.45, 0.75);
-lampLight(0.62, 1.2, 15.35, 8);
-f(2.15, 2.95, 0.02, 0.42, 13.70, 14.50, fm.blue);       // butaca de lectura
-f(2.15, 2.95, 0.42, 0.80, 14.30, 14.50, fm.blue);
-plant(1.45, 13.50, 1.0);
+// rincón de la consola: tele en la pared del pasillo y sofá de dos plazas enfrente
+f(2.63, 3.03, 0.02, 0.45, 13.40, 14.80, fm.oak);        // mueble bajo
+f(2.99, 3.02, 0.95, 1.60, 13.52, 14.68, fm.screen);     // TV 50"
+rbox(2.70, 2.92, 0.45, 0.51, 13.62, 13.92, fm.black, 0.01); // consola
+rbox(2.70, 2.82, 0.45, 0.49, 14.30, 14.46, fm.black, 0.015); // mando
+rbox(0.40, 1.25, 0.05, 0.42, 13.35, 14.75, fm.green, 0.05); // sofá de dos plazas (tela verde salvia)
+rbox(0.40, 0.62, 0.42, 0.85, 13.35, 14.75, fm.green, 0.06);
+rbox(0.40, 1.25, 0.42, 0.62, 13.35, 13.50, fm.green, 0.05); rbox(0.40, 1.25, 0.42, 0.62, 14.60, 14.75, fm.green, 0.05);
+rbox(0.62, 1.22, 0.42, 0.52, 13.52, 14.04, fm.green, 0.06); rbox(0.62, 1.22, 0.42, 0.52, 14.06, 14.58, fm.green, 0.06);
+rbox(0.64, 0.78, 0.52, 0.86, 13.58, 13.98, fm.ochre, 0.06); // cojín
+rbox(1.40, 2.50, 0.02, 0.032, 13.45, 14.70, fm.rugWool, 0.005);
+cyl(1.85, 14.05, 0.24, 0.02, 0.40, fm.ochre, 28);       // puf / mesita
 
-// --- H3 · Habitación infantil ---------------------------------------------------------
-wardrobe(4.24, 4.84, 8.65, 10.85);                      // armario 2,20 m
-// cama 90 × 200 y mesilla: según el estilo
-desk(5.20, 6.60, 12.21, 12.76);
-chair(5.90, 11.85, 0, fm.white);
-cyl(5.40, 11.00, 0.55, 0.02, 0.03, fm.rug, 32);         // alfombra redonda
+// --- H3 · Invitados (u 4,24–6,95 · v 8,63–12,76) ----------------------------------------
+//   al entrar: la cama de 165 × 200 de frente, con el cabecero en la pared de la puerta y los pies hacia
+//   la ventana; el armario con la ropa de los niños, a lo ancho de la pared del fondo (a la izquierda)
+wardrobe(4.24, 6.95, 8.63, 9.23);                       // armario de 2,71 m al fondo (no se ve de frente al entrar)
+f(6.05, 6.85, 0.02, 0.03, 9.55, 11.75, fm.rug);         // alfombra a los pies, junto a la ventana
 
-// --- H2 · Habitación infantil ----------------------------------------------------------
-wardrobe(4.24, 4.84, 12.88, 14.78);                     // armario 1,90 m
-// cama 90 × 200 y mesilla: según el estilo
-desk(5.20, 6.40, 15.37, 15.92);
-chair(5.80, 15.00, 0, fm.white);
-cyl(5.50, 14.00, 0.50, 0.02, 0.03, fm.rug, 32);
+// --- H2 · Dormitorio de los niños (u 4,24–7,45 · v 12,86–15,92) --------------------------
+//   dos camas Montessori a ras de suelo (según el estilo), estantería baja y cómoda
+f(5.90, 6.35, 0.02, 0.60, 12.88, 13.18, fm.oak);        // estantería baja entre las camas
+f(5.92, 6.33, 0.30, 0.32, 12.89, 13.18, fm.white);
+bookStack(6.12, 13.03, 0.60, 2, 11);
+f(5.00, 5.80, 0.02, 0.65, 15.50, 15.90, fm.white);      // cómoda pequeña: ropa interior y pijamas
+for (const y of [0.24, 0.45]) f(5.02, 5.78, y - 0.004, y + 0.004, 15.495, 15.50, fm.greyLt);
+for (const y of [0.13, 0.34, 0.55]) f(5.36, 5.44, y - 0.01, y + 0.01, 15.48, 15.50, fm.oak);
+tableLamp(5.62, 15.72, 0.65);
+cyl(6.10, 15.10, 0.55, 0.02, 0.03, fm.rug, 32);
 
-// --- VE · Vestidor --------------------------------------------------------------------------
-wardrobe(4.20, 7.40, 16.05, 16.65);                     // frente de armarios superior (3,2 m)
-wardrobe(4.70, 7.00, 17.50, 18.10);                     // frente de armarios inferior (2,3 m)
-f(5.30, 6.30, 0.02, 0.45, 16.85, 17.30, fm.grey);       // banqueta
+// --- VE · Vestidor (u 3,13–7,45 · v 16,05–18,10) -----------------------------------------
+//   armarios solo en la pared que comparte con H1; en la pared de enfrente, el banco
+wardrobe(4.70, 7.40, 17.50, 18.10);                     // frente de armarios (2,7 m, 5 puertas)
+f(6.32, 6.86, 0.06, 2.36, 17.493, 17.50, fm.black);     // espejo de cuerpo entero en la 4.ª puerta
+f(6.35, 6.83, 0.09, 2.33, 17.486, 17.493, fm.mirror);
+f(5.30, 6.30, 0.02, 0.45, 16.08, 16.53, fm.grey);       // banco, ahora contra la pared
 
 // --- B2 · Baño 2 (en suite) ------------------------------------------------------------------
-wc(1.95, 16.05, 's');                                   // inodoro en la zona alta
+//   inodoro en cabina propia (tabique + puerta corredera), doble lavabo y ducha a todo lo ancho
+wc(3.03, 16.50, 'w');                                   // inodoro en la pared derecha
+f(2.30, 3.03, 0.02, 2.12, 17.04, 17.08, fm.oak);        // hoja corredera (abierta, sobre el tabique)
+f(1.60, 3.03, 2.13, 2.16, 17.03, 17.09, fm.steel);      // guía
+f(2.34, 2.36, 0.95, 1.20, 17.08, 17.10, fm.steel);      // tirador
 vanity(2.73, 3.23, 18.30, 19.50, 2);                    // doble lavabo en la pared derecha
-f(3.21, 3.23, 1.10, 1.90, 18.35, 19.45, fm.greyLt);     // espejo
-f(1.54, 3.23, 0.02, 0.05, 19.60, 21.08, fm.stone);      // plato de ducha a todo lo ancho
-f(1.54, 2.70, 0.05, 2.00, 19.58, 19.60, mat.glass);      // mampara fija
-f(1.56, 1.58, 1.95, 2.00, 20.20, 20.50, fm.steel);      // rociador (indicativo)
+f(3.21, 3.23, 1.10, 1.90, 18.35, 19.45, fm.mirror);     // espejo
+f(1.54, 3.23, 0.02, 0.05, 19.88, 21.08, fm.stone);      // plato de ducha a todo lo ancho (1,20 m de fondo)
+f(2.25, 3.23, 0.05, 2.00, 19.86, 19.88, mat.glass);     // mampara fija (entrada por la izquierda)
+showerSet(3.23, -1, 20.55);                             // grifería en la pared derecha
 
 // --- H1 · Dormitorio de matrimonio -------------------------------------------------------
 // cama 160 × 200, mesillas, banco, alfombra y lámparas: según el estilo
@@ -903,8 +1014,8 @@ f(3.35, 3.80, 0.02, 0.80, 19.00, 20.40, fm.white);      // cómoda
 lampLight(6.0, 1.0, 18.7, 12);
 bookStack(3.57, 19.40, 0.80, 3, 4);
 vase(3.57, 20.10, 0.80, 0.25);
-lampLight(6.78, 0.95, 8.98, 8);                         // luces de mesilla de los infantiles
-lampLight(6.21, 0.95, 13.20, 8);
+lampLight(4.53, 0.95, 11.67, 7);                        // luz de la mesilla de H3 (invitados)
+lampLight(5.62, 1.05, 15.65, 7);                        // lámpara de la cómoda de H2
 
 // ===========================================================================
 // ESTILOS · misma distribución y medidas; cambian formas, materiales y luz
@@ -956,7 +1067,7 @@ function floorLampOn(u, v, poleMat, shadeMat, kind = 'drum') {
   sh.position.set(u - CX, 1.55, v - CZ); addTo.add(sh);
 }
 function pendantOn(u, v, cordMat, shadeMat, kind = 'dome', y = 1.75) {
-  cyl(u, v, 0.004, y + 0.15, H, cordMat, 6);
+  cyl(u, v, 0.004, y + 0.15, HM, cordMat, 6);
   const geo = kind === 'globe' ? new THREE.SphereGeometry(0.15, 24, 16)
             : kind === 'cone' ? new THREE.ConeGeometry(0.18, 0.26, 28, 1, true)
             : new THREE.SphereGeometry(0.17, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
@@ -991,6 +1102,26 @@ function bedStyled(u0, u1, v0, v1, o) {
   const n = w > 1.2 ? 2 : 1, pw = (w - 0.2) / n;
   for (let i = 0; i < n; i++) rbox(u0 + 0.1 + i * pw + 0.03, u0 + 0.1 + (i + 1) * pw - 0.03, 0.52, 0.68, v0 + 0.06, v0 + 0.42, o.pillow, 0.07);
   if (o.cushion) rbox(u0 + w / 2 - 0.22, u0 + w / 2 + 0.22, 0.55, 0.85, v0 + 0.30, v0 + 0.44, o.cushion, 0.06);
+}
+// Cama Montessori a ras de suelo con estructura de casita (cabecero hacia v0)
+const KID_BEDS = [[4.90, 5.80], [6.45, 7.35]];          // H2: dos camas de 90 × 190
+const GUEST_NS = [4.33, 4.73, 11.50, 11.85];             // H3: única mesilla, en el lado de la ventana
+const guestBed = (o) => placeRotated(5.33, 10.655, Math.PI / 2, () => bedStyled(CX - 0.825, CX + 0.825, CZ - 1.0, CZ + 1.0, o)); // cabecero en la pared de la puerta
+function floorBed(u0, u1, v0, v1, o) {
+  rbox(u0, u1, 0.02, 0.12, v0, v1, o.frame, 0.015);                                // somier de lamas
+  rbox(u0 + 0.03, u1 - 0.03, 0.12, 0.27, v0 + 0.03, v1 - 0.03, o.mattress, 0.05);  // colchón
+  rbox(u0 + 0.02, u1 - 0.02, 0.25, 0.31, v0 + (v1 - v0) * 0.35, v1 - 0.01, o.cover, 0.04); // edredón
+  rbox(u0 + 0.15, u1 - 0.15, 0.27, 0.37, v0 + 0.06, v0 + 0.40, o.pillow, 0.06);    // almohada
+  const t = 0.04, top = 1.20, ridge = 1.55, uc = (u0 + u1) / 2, half = (u1 - u0) / 2;
+  for (const u of [u0, u1 - t]) for (const v of [v0, v1 - t]) f(u, u + t, 0.02, top, v, v + t, o.wood);  // postes
+  f(u0, u0 + t, top - t, top, v0, v1, o.wood); f(u1 - t, u1, top - t, top, v0, v1, o.wood);              // largueros
+  f(uc - t / 2, uc + t / 2, ridge - t, ridge, v0, v1, o.wood);                                           // cumbrera
+  const L = Math.hypot(half, ridge - top), ang = Math.atan2(ridge - top, half);
+  for (const v of [v0 + t / 2, v1 - t / 2]) for (const sgn of [1, -1]) {                                  // tejadillo
+    const m = new THREE.Mesh(new THREE.BoxGeometry(L, t, t), o.wood);
+    m.position.set(uc - sgn * half / 2 - CX, (top + ridge) / 2 - t / 2, v - CZ);
+    m.rotation.z = sgn * ang; m.castShadow = true; addTo.add(m);
+  }
 }
 // Juguetes (estilo familiar)
 function teddy(u, v, y, s, m) {
@@ -1044,10 +1175,9 @@ buildStyle('escandinavo', () => {
   f(5.30, 6.70, 0.02, 0.45, 20.35, 20.75, fm.oakDk);
   f(4.30, 7.20, 0.02, 0.032, 19.70, 20.95, fm.rugWool);
   lampOn(4.90, 18.42, 0.45, fm.brass, lampMat); lampOn(7.10, 18.42, 0.45, fm.brass, lampMat);
-  bedStyled(5.70, 6.60, 8.63, 10.63, { ...S, cover: fm.ochre });
-  f(6.60, 6.95, 0.02, 0.50, 8.63, 9.03, fm.oak); lampOn(6.78, 8.83, 0.50, fm.brass, lampMat);
-  bedStyled(6.45, 7.35, 12.86, 14.86, { ...S, cover: fm.green });
-  f(6.00, 6.42, 0.02, 0.50, 12.86, 13.26, fm.oak); lampOn(6.21, 13.06, 0.50, fm.brass, lampMat);
+  guestBed({ ...S, cover: fm.ochre });                                   // H3 · invitados, 165 × 200
+  { const [a, b, c, d] = GUEST_NS; f(a, b, 0.02, 0.45, c, d, fm.oak); lampOn((a + b) / 2, (c + d) / 2, 0.45, fm.brass, lampMat); }
+  KID_BEDS.forEach(([a, b], i) => floorBed(a, b, 12.95, 14.85, { frame: fm.oak, wood: fm.oak, mattress: fm.bedding, pillow: fm.white, cover: [fm.green, fm.ochre][i] }));
 });
 
 // --- Lujo moderno: madera oscura, mármol, latón, terciopelo, aristas finas -----
@@ -1082,12 +1212,12 @@ buildStyle('lujo', () => {
   f(5.38, 5.40, 0.02, 0.30, 20.44, 20.76, LX.brass); f(6.60, 6.62, 0.02, 0.30, 20.44, 20.76, LX.brass);
   f(4.30, 7.20, 0.02, 0.032, 19.70, 20.95, LX.rug);
   lampOn(4.90, 18.42, 0.50, LX.brass, LX.glass, 'ball'); lampOn(7.10, 18.42, 0.50, LX.brass, LX.glass, 'ball');
-  bedStyled(5.70, 6.60, 8.63, 10.63, { ...S, hbW: 0.04, cover: LX.navy, throw: LX.gold });
-  f(6.60, 6.95, 0.30, 0.50, 8.63, 9.03, LX.walnut); f(6.62, 6.64, 0.02, 0.30, 8.65, 8.67, LX.brass); f(6.91, 6.93, 0.02, 0.30, 8.99, 9.01, LX.brass);
-  lampOn(6.78, 8.83, 0.50, LX.brass, LX.glass, 'ball');
-  bedStyled(6.45, 7.35, 12.86, 14.86, { ...S, hbW: 0.04, cover: LX.emerald, throw: LX.gold });
-  f(6.00, 6.42, 0.30, 0.50, 12.86, 13.26, LX.walnut); f(6.02, 6.04, 0.02, 0.30, 12.88, 12.90, LX.brass); f(6.38, 6.40, 0.02, 0.30, 13.22, 13.24, LX.brass);
-  lampOn(6.21, 13.06, 0.50, LX.brass, LX.glass, 'ball');
+  guestBed({ ...S, hbW: 0.04, cover: LX.navy, throw: LX.gold, cushion: LX.gold }); // H3 · invitados
+  { const [a, b, c, d] = GUEST_NS;
+    f(a, b, 0.30, 0.50, c, d, LX.walnut);
+    for (const [du, dv] of [[0.02, 0.02], [b - a - 0.04, 0.02], [0.02, d - c - 0.04], [b - a - 0.04, d - c - 0.04]]) f(a + du, a + du + 0.02, 0.02, 0.30, c + dv, c + dv + 0.02, LX.brass);
+    lampOn((a + b) / 2, (c + d) / 2, 0.50, LX.brass, LX.glass, 'ball'); }
+  KID_BEDS.forEach(([a, b], i) => floorBed(a, b, 12.95, 14.85, { frame: LX.walnut, wood: LX.walnut, mattress: LX.satin, pillow: LX.satin, cover: [LX.emerald, LX.navy][i] }));
 });
 
 // --- Familiar: formas redondeadas, colores vivos y juguetes ------------------
@@ -1113,12 +1243,12 @@ buildStyle('familiar', () => {
   floorLampOn(5.45, 0.85, FX.wood, FX.shadeY);
   // D1 · juguetes
   blocks(5.15, 8.05, 0.04, [FX.red, FX.sun, FX.sky, FX.leaf, FX.coral], 4);
-  sphere(6.05, 0.13, 6.90, 0.11, FX.red, 24);                            // pelota
+  sphere(6.65, 0.13, 6.85, 0.11, FX.red, 24);                            // pelota
   sphere(4.95, 0.09, 7.20, 0.07, FX.sky, 20);
   teddy(6.45, 8.15, 0.40, 1.1, FX.bear);                                 // osito sobre el puf
   toyCar(5.75, 8.10, 0.04, FX.sky, 0.4); toyCar(6.15, 7.05, 0.04, FX.red, -0.8);
-  rbox(4.95, 5.45, 0.02, 0.38, 6.60, 6.90, FX.coral, 0.04);              // baúl de juguetes
-  rbox(4.93, 5.47, 0.38, 0.42, 6.58, 6.92, FX.sun, 0.02);
+  rbox(5.85, 6.35, 0.02, 0.38, 6.60, 6.90, FX.coral, 0.04);              // baúl de juguetes (junto al tramo ciego)
+  rbox(5.83, 6.37, 0.38, 0.42, 6.58, 6.92, FX.sun, 0.02);
   for (const [i, m] of [FX.leaf, FX.sun, FX.sky].entries()) sphere(4.35 + i * 0.12, 1.16, 7.10 + i * 0.35, 0.05, m, 14); // en la estantería
   teddy(4.45, 7.85, 1.10, 0.8, FX.pink);
   // dormitorios
@@ -1128,22 +1258,22 @@ buildStyle('familiar', () => {
   rbox(5.35, 6.65, 0.02, 0.42, 20.40, 20.78, FX.sun, 0.12);              // banco-puf a los pies
   roundRug(6.0, 20.3, 0.75, FX.rugRings);
   lampOn(4.90, 18.42, 0.45, FX.wood, FX.shadeM); lampOn(7.10, 18.42, 0.45, FX.wood, FX.shadeM);
-  bedStyled(5.70, 6.60, 8.63, 10.63, { ...S, base: FX.sky, head: FX.sky, cover: FX.sun, throw: FX.coral });
-  cyl(6.78, 8.83, 0.17, 0.02, 0.50, FX.wood, 28); lampOn(6.78, 8.83, 0.50, FX.wood, FX.shadeC);
-  teddy(6.15, 8.95, 0.57, 0.9, FX.bear); sphere(5.40, 0.13, 10.30, 0.11, FX.leaf, 24);
-  bedStyled(6.45, 7.35, 12.86, 14.86, { ...S, base: FX.leaf, head: FX.leaf, cover: FX.sky, throw: FX.sun });
-  cyl(6.21, 13.06, 0.19, 0.02, 0.50, FX.wood, 28); lampOn(6.21, 13.06, 0.50, FX.wood, FX.shadeY);
-  toyCar(5.6, 13.9, 0.04, FX.red, 1.2); teddy(6.9, 13.15, 0.57, 0.85, FX.pink);
+  guestBed({ ...S, base: FX.sky, head: FX.sky, cover: FX.sun, throw: FX.coral }); // H3 · invitados
+  { const [a, b, c, d] = GUEST_NS; cyl((a + b) / 2, (c + d) / 2, 0.17, 0.02, 0.45, FX.wood, 28); lampOn((a + b) / 2, (c + d) / 2, 0.45, FX.wood, FX.shadeC); }
+  KID_BEDS.forEach(([a, b], i) => floorBed(a, b, 12.95, 14.85, { frame: FX.wood, wood: FX.wood, mattress: FX.cream, pillow: FX.cream, cover: [FX.sky, FX.coral][i] }));
+  teddy(5.35, 13.30, 0.30, 0.85, FX.bear); teddy(6.90, 13.30, 0.30, 0.85, FX.pink);
+  toyCar(6.1, 15.2, 0.04, FX.red, 1.2); sphere(6.45, 0.13, 15.45, 0.11, FX.leaf, 24);
 });
 setGroupOpacity(styleGroups.lujo, 0); setGroupOpacity(styleGroups.familiar, 0);
 // Plafones de recibidor, pasillo y baños
-for (const [u, v] of [[2.85, 7.50], [3.64, 11.50], [3.64, 14.50], [1.70, 9.85], [2.30, 18.70], [5.60, 7.50], [5.80, 17.10]]) ceilingLight(u, v);
+for (const [u, v] of [[2.85, 7.50], [3.64, 11.50], [3.64, 14.50], [1.70, 9.85], [2.30, 18.70], [5.60, 7.50], [5.80, 17.10], [2.30, 16.50], [1.80, 14.20]]) ceilingLight(u, v);
 for (const [u, v] of [[2.85, 7.50], [3.64, 12.5], [1.70, 9.85], [2.30, 18.70]]) lampLight(u, H - 0.2, v, 9);
 
 // Cortinas de lino (recogidas a los lados) en salón, dormitorios y despacho
 //   [dir, cara interior, sentido hacia dentro, a, b, alféizar, dintel]
 const WINDOWS = [
   ['H', 0.33, +1, 2.83, 7.85, 0, 2.4],    // salón: ventanal al jardín
+  ['H', 6.44, -1, 1.64, 7.86, 3.05, 4.80, 'alto'], // salón: lucernario (sin cortinas)
   ['V', 7.96, -1, 0.43, 1.43, 0.9, 2.2],  // salón: ventanas laterales
   ['V', 7.96, -1, 5.45, 6.45, 0.9, 2.2],
   ['V', 6.95, -1, 7.47, 8.48, 0.9, 2.2],  // D1
@@ -1151,7 +1281,8 @@ const WINDOWS = [
   ['V', 7.45, -1, 14.84, 15.90, 0.9, 2.2],// H2
   ['V', 7.45, -1, 16.68, 17.52, 0.9, 2.2],// VE
   ['H', 21.08, -1, 3.87, 7.40, 0, 2.4],   // H1: ventanal a la calle
-  ['V', 0.35, +1, 14.80, 15.80, 0.9, 2.2],// H4
+  ['V', 0.35, +1, 15.15, 15.75, 0.8, 2.4, 'estor'],// H4: ventana lateral (estor: la mesa ocupa la esquina)
+  ['H', 15.92, -1, 0.52, 1.12, 0.8, 2.4, 'estor'], // H4: ventana de la esquina
 ];
 const linenCurtain = new THREE.MeshStandardMaterial({ color: 0xece5d9, roughness: 1, side: THREE.DoubleSide });
 function curtainPanel(w, h) {
@@ -1161,7 +1292,14 @@ function curtainPanel(w, h) {
   g.computeVertexNormals();
   return g;
 }
-WINDOWS.forEach(([dir, face, side, a, b, , top]) => {
+WINDOWS.forEach(([dir, face, side, a, b, , top, kind]) => {
+  if (kind === 'alto') return;
+  if (kind === 'estor') {                               // estor enrollable de lino, recogido arriba
+    const off = face + side * 0.06;
+    if (dir === 'H') { f(a - 0.04, b + 0.04, top + 0.02, top + 0.10, off - 0.04, off + 0.04, linenCurtain); f(a - 0.03, b + 0.03, top - 0.30, top + 0.02, off - 0.005, off + 0.005, linenCurtain); }
+    else { f(off - 0.04, off + 0.04, top + 0.02, top + 0.10, a - 0.04, b + 0.04, linenCurtain); f(off - 0.005, off + 0.005, top - 0.30, top + 0.02, a - 0.03, b + 0.03, linenCurtain); }
+    return;
+  }
   const h = Math.min(H - 0.06, top + 0.2) - 0.02, y = 0.02 + h / 2;
   const w = Math.min(0.7, Math.max(0.35, (b - a) * 0.22));
   const off = face + side * 0.1;
@@ -1189,9 +1327,9 @@ WINDOWS.forEach(([dir, face, side, a, b, sill, top]) => {
 
 // Techo (solo visible desde dentro, para que la luz entre únicamente por las ventanas)
 const ceiling = new THREE.Group(); scene.add(ceiling);
-[[1.19, 8.29, 0, 6.77], [0, 7.25, 6.54, 12.90], [0, 1.54, 8.60, 16.27], [1.19, 7.80, 12.76, 21.53]].forEach(([u0, u1, v0, v1]) => {
+[[1.19, 8.29, 0, 6.54, HM], [7.25, 8.29, 6.54, 6.77], [0, 7.25, 6.54, 12.90], [0, 1.54, 8.60, 16.27], [1.19, 7.80, 12.76, 21.53]].forEach(([u0, u1, v0, v1, h = H]) => {
   const m = new THREE.Mesh(new THREE.BoxGeometry(u1 - u0, 0.06, v1 - v0), mat.ceiling);
-  m.position.set((u0 + u1) / 2 - CX, H + 0.04, (v0 + v1) / 2 - CZ);
+  m.position.set((u0 + u1) / 2 - CX, h + 0.04, (v0 + v1) / 2 - CZ);
   m.castShadow = true; m.receiveShadow = true; ceiling.add(m);
 });
 ceiling.visible = false;
@@ -1460,7 +1598,7 @@ function showRoom(name, sub = '') {
   roomEl.classList.add('on');
 }
 const ROOM_NAMES = { MEC: 'Salón · comedor · cocina', RE: 'Recibidor', D1: 'Zona de juegos', P1: 'Pasillo', B1: 'Baño 1',
-  ZR: 'Lavado', H4: 'Despacho (H4)', H3: 'Dormitorio infantil (H3)', H2: 'Dormitorio infantil (H2)', VE: 'Vestidor',
+  ZR: 'Lavado', H4: 'Despacho (H4)', H3: 'Invitados (H3)', H2: 'Dormitorio de los niños (H2)', VE: 'Vestidor',
   B2: 'Baño 2 · en suite', H1: 'Dormitorio principal (H1)' };
 function roomAt(u, v) {
   if (u > 1.54 && u < 3.30 && v < 6.44) return 'Cocina';
@@ -1561,10 +1699,10 @@ const TOUR = [
   [3.67, 6.05, 3.67, 9.00, 'Recibidor'],
   [3.64, 8.00, 3.64, 11.0, 'Pasillo'],
   [3.64, 12.30, 6.00, 12.0, 'Pasillo'],
-  [4.85, 12.25, 6.20, 9.60, 'Dormitorio infantil', 'H3 · 11,23 m²'],
+  [4.85, 12.25, 6.20, 9.60, 'Invitados', 'H3 · 11,23 m² · cama de 165'],
   [3.64, 12.30, 3.64, 15.5, 'Pasillo'],
   [3.64, 15.40, 6.50, 15.2, 'Pasillo'],
-  [4.90, 15.40, 6.90, 13.6, 'Dormitorio infantil', 'H2 · 9,14 m²'],
+  [4.90, 15.40, 6.90, 13.6, 'Dormitorio de los niños', 'H2 · 9,14 m² · camas Montessori'],
   [3.64, 15.40, 1.00, 14.8, 'Pasillo'],
   [2.20, 15.35, 0.80, 14.4, 'Despacho', 'H4 · 8,01 m²'],
   [3.64, 15.40, 3.62, 17.5, 'Pasillo'],
