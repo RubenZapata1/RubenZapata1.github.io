@@ -455,7 +455,7 @@ glz(2.36, 7.28, LOW, LOW + 2.4, P1_FRONT, P1_FRONT + 0.04);        // ventanal d
 glz(7.25, 7.29, LOW, LOW + 2.2, 6.72, 7.67);                       // H1: puerta-ventana al patio
 glz(7.25, 7.29, LOW + 0.9, LOW + 2.2, 10.18, 11.17);               // H2 (abajo; arriba hay muro con un pilar)
 glz(7.25, 7.29, LOW + 0.9, LOW + 2.2, 11.55, 12.55);               // B1
-glz(7.80, 7.84, LOW + 0.9, LOW + 2.2, 13.94, 14.91);               // cocina
+glz(7.80, 7.84, LOW, LOW + 2.2, 14.15, 15.05);                     // cocina: puerta al patio
 glz(7.80, 7.84, LOW + 0.9, LOW + 2.2, 17.35, 19.30);               // salón (2 m)
 // izquierda, sobre la escalera (que llega hasta la fachada): VE y ZL son ventanas altas, por encima
 // del rellano R3 y de los peldaños de E3; la del ES, junto al rellano R2, es completa
@@ -544,13 +544,14 @@ box(LEFT, RIGHT, -0.06, 0, BACK, RET, mat.grass);                        // jard
 // a los lados, el jardín llega hasta la esquina delantera del MEC; ahí baja a la planta 1
 ground(7.25, RIGHT, RET, CUT, -0.06, mat.earth);
 box(8.29, RIGHT, -0.06, 0, RET, CUT, mat.grass);
-const SLOPE0 = CUT + 6.31;                                               // fin del tramo plano del lateral derecho (cota 6,31 de AA.02)
+const SLOPE0 = 15.40;                                                    // fin del patio lateral plano: llega hasta la cocina (plano de la planta 1)
 // (a la izquierda, entre el vecino y la fachada, todo es escalera)
 ground(su1, RIGHT, RET, SLOPE0, LOW);                                    // nivel de la planta 1
 ground(su1, GU1, SLOPE0, 15.6, LOW);
 ground(GU0, GU1, 15.6, GV0, LOW);
 // Lateral derecho de la planta 1: patio plano de 6,31 m junto a H1/H2 y franja verde
-box(7.25, RIGHT, LOW, LOW + 0.04, CUT, SLOPE0, mat.deck, false);         // suelo de madera
+box(7.25, RIGHT, LOW, LOW + 0.04, CUT, 13.0, mat.deck, false);           // suelo de madera (junto a H1, H2 y B1)
+box(7.80, RIGHT, LOW, LOW + 0.04, 13.0, SLOPE0, mat.deck, false);        // y junto a la cocina
 box(GU1, RIGHT, LOW, LOW + 0.9, SLOPE0 - 0.04, SLOPE0, mat.glass, false); // valla de vidrio hacia el talud
 // Talud ajardinado: caída progresiva desde el patio hasta lo alto del muro de contención que hay
 // en la línea del portón del garaje; el muro (3/4 de la altura del portón) sujeta el relleno de tierra
@@ -576,8 +577,8 @@ box(7.55, GU1, BOT, LOW, SLOPE0, GV0, mat.garage);                       // muro
 boxTo = p1Ext; box(GU1 - 0.04, GU1, LOW, LOW + 0.9, P1_FRONT, GV1, mat.glass, false); boxTo = scene; // barandilla derecha de la terraza
 // Arbustos y macizos en el talud
 const shrubMat = M(0x5e8f4e, { roughness: 1 }), shrubMat2 = M(0x7aa35c, { roughness: 1 });
-[[8.6, 14.6, 0.55], [9.8, 15.8, 0.45], [8.9, 17.6, 0.6], [10.1, 19.0, 0.5], [8.5, 20.6, 0.45],
- [9.6, 21.8, 0.55], [8.8, 23.4, 0.4], [10.2, 23.9, 0.4], [9.3, 13.8, 0.4]].forEach(([u, v, r], i) => {
+[[9.0, 16.4, 0.45], [9.9, 17.0, 0.4], [8.9, 17.8, 0.55], [10.1, 19.0, 0.5], [8.5, 20.6, 0.45],
+ [9.6, 21.8, 0.55], [8.8, 23.4, 0.4], [10.2, 23.9, 0.4]].forEach(([u, v, r], i) => {
   const s = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), i % 2 ? shrubMat2 : shrubMat);
   s.scale.y = 0.75;
   s.position.set(u - CX, slopeY(v) + r * 0.55, v - CZ);
@@ -1452,17 +1453,17 @@ tRoof.addEventListener('change', () => setRoof(tRoof.checked));
 // tira LED va oculta tras un peto en el canto interior y su luz rebota contra el techo, que en el centro queda a 4,36 m.
 // De noche se enciende con el resto de luces: el techo se ilumina desde los bordes hacia el centro (un plano con
 // degradado, que no se cuela en otras estancias) y un panel suave reparte la luz rebotada por la estancia.
-const coveGlow = [];                                     // techo iluminado (solo de noche)
+const coveGlow = [], coveLights = [];                    // techo iluminado y luz rebotada (solo de noche)
 const ledMat = new THREE.MeshStandardMaterial({ color: 0xfff4e6, emissive: 0xffd09a, emissiveIntensity: 0, roughness: 0.4 });
-const COVE_W = 0.60, COVE_B = HM - 0.30;                 // ancho y cara inferior del falso techo perimetral
-const coveLight = new THREE.RectAreaLight(0xffc890, 0.5, 1, 1); // luz rebotada: panel suave bajo el techo central, hacia abajo
-{
-  const u0 = 1.54, u1 = 7.96, v0 = 0.33, v1 = 6.44, W = COVE_W, B = COVE_B, T = B + 0.10; // T: cara superior
+const COVE_W = 0.60, COVE_D = 0.30;                      // ancho del falso techo perimetral y cuánto baja desde el techo
+// Falso techo perimetral con candileja en la estancia u0–u1 · v0–v1 de techo «top» (y local del grupo de la planta)
+function buildCove(u0, u1, v0, v1, top, ceilGroup, group, glowOpacity = 0.7) {
+  const W = COVE_W, B = top - COVE_D, T = B + 0.10;      // cara inferior y superior de la banda
   const a0 = u0 + W, a1 = u1 - W, b0 = v0 + W, b1 = v1 - W, cu = (u0 + u1) / 2, cv = (v0 + v1) / 2; // hueco central
   const cb = (x0, x1, y0, y1, z0, z1, m = mat.ceiling) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), m);
     mesh.position.set((x0 + x1) / 2 - CX, (y0 + y1) / 2, (z0 + z1) / 2 - CZ);
-    mesh.castShadow = true; mesh.receiveShadow = true; ceiling.add(mesh); return mesh;
+    mesh.castShadow = true; mesh.receiveShadow = true; ceilGroup.add(mesh); return mesh;
   };
   cb(u0, u1, B, T, v0, b0); cb(u0, u1, B, T, b1, v1); cb(u0, a0, B, T, b0, b1); cb(a1, u1, B, T, b0, b1); // banda
   const L = 0.02, LH = 0.07;                             // peto de la candileja (tapa la tira desde abajo)
@@ -1484,13 +1485,14 @@ const coveLight = new THREE.RectAreaLight(0xffc890, 0.5, 1, 1); // luz rebotada:
   g.putImageData(img, 0, 0);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(PW, PD),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false }));
-  glow.position.set(cu - CX, HM + 0.005, cv - CZ); glow.rotation.x = Math.PI / 2;     // mirando hacia abajo
-  glow.visible = false; p2Group.add(glow); coveGlow.push(glow);
-  coveLight.position.set(cu - CX, HM - 0.02, cv - CZ); coveLight.rotation.x = -Math.PI / 2; // emite hacia abajo
-  coveLight.width = a1 - a0; coveLight.height = b1 - b0;
-  coveLight.visible = false; p2Group.add(coveLight);
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: glowOpacity, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.position.set(cu - CX, top + 0.005, cv - CZ); glow.rotation.x = Math.PI / 2;    // mirando hacia abajo
+  glow.visible = false; group.add(glow); coveGlow.push(glow);
+  const light = new THREE.RectAreaLight(0xffc890, 0.5, a1 - a0, b1 - b0); // luz rebotada: panel suave bajo el techo central
+  light.position.set(cu - CX, top - 0.02, cv - CZ); light.rotation.x = -Math.PI / 2; // emite hacia abajo
+  light.visible = false; group.add(light); coveLights.push(light);
 }
+buildCove(1.54, 7.96, 0.33, 6.44, HM, ceiling, p2Group);
 
 // --- Exterior ----------------------------------------------------------------------------------
 // Terraza trasera: mesa con 6 sillas
@@ -1623,7 +1625,7 @@ function applyLighting() {
   else { hemi.color.copy(L.hemi); hemi.intensity = L.hemiI; scene.environmentIntensity = L.env; scene.background.copy(L.sky); }
   lampMats.forEach(m => { m.emissive.copy(L.lamp); m.emissiveIntensity = night ? 2.2 : 0; });
   coveGlow.forEach(p => { p.visible = night; });         // luz indirecta LED del foseado del salón
-  ledMat.emissiveIntensity = night ? 3 : 0; coveLight.visible = night;
+  ledMat.emissiveIntensity = night ? 3 : 0; coveLights.forEach(l => { l.visible = night; });
   applyExposure();
 }
 function setNight(on) {
@@ -2014,11 +2016,15 @@ function buildP1() {
     wall('H', 13.56, 13.66, 0, 1.48, [], 0, HP);                                                  // estudio | porche T2
     wall('V', 1.38, 1.48, 13.66, 15.70, [door(13.75, 14.60)], 0, HP);                             // porche: puerta de entrada
     wall('V', 1.18, 1.53, 15.70, 20.00, [], 0, HP);                                               // salón: pared ciega
-    wall('H', 20.00, 20.35, 1.18, 7.80, [slide(2.36, 7.28)], 0, HP);                              // fachada: ventanal de 5 m
+    wall('H', 20.00, 20.35, 1.18, 7.80, [slide(2.36, 4.20), { a: 4.20, b: 5.50, sill: 0, top: 2.4, glass: false }, slide(5.50, 7.28)], 0, HP); // ventanal de 5 m, con la hoja central abierta
+    f(2.92, 4.22, 0.02, 2.38, 20.085, 20.095, mat.glass);                                        // hoja abierta, detrás de la fija
+    for (const [a, b, y0, y1] of [[2.92, 4.22, 0.02, 0.07], [2.92, 4.22, 2.33, 2.38], [2.92, 2.97, 0.02, 2.38], [4.17, 4.22, 0.02, 2.38]]) f(a, b, y0, y1, 20.07, 20.11, mat.frame);
     wall('V', 6.91, 7.25, 4.45, 13.0, [{ a: 6.72, b: 7.67, sill: 0, top: 2.2, glass: false }, win(10.18, 11.17), win(11.55, 12.55)], 0, HP); // al patio
     wall('H', 13.0, 13.44, 6.91, 7.80, [], 0, HP);                                                // quiebro de fachada
-    wall('V', 7.45, 7.80, 13.44, 20.00, [win(13.94, 14.91), win(17.35, 19.30)], 0, HP);           // cocina y salón
-    // hoja de la puerta-ventana de H1, abierta hacia el patio
+    wall('V', 7.45, 7.80, 13.44, 20.00, [{ a: 14.15, b: 15.05, sill: 0, top: 2.2, glass: false }, win(17.35, 19.30)], 0, HP); // cocina (puerta al patio) y salón
+    // hojas de las puertas-ventana de H1 y de la cocina, abiertas hacia el patio
+    f(7.80, 8.67, 0.02, 2.18, 15.015, 15.025, mat.glass);
+    for (const [a, b, y0, y1] of [[7.80, 8.67, 0.02, 0.08], [7.80, 8.67, 2.12, 2.18], [7.80, 7.85, 0.02, 2.18], [8.62, 8.67, 0.02, 2.18]]) f(a, b, y0, y1, 15.0, 15.04, mat.frame);
     f(7.25, 8.12, 0.02, 2.18, 7.635, 7.645, mat.glass);
     for (const [a, b, y0, y1] of [[7.25, 8.12, 0.02, 0.08], [7.25, 8.12, 2.12, 2.18], [7.25, 7.30, 0.02, 2.18], [8.07, 8.12, 0.02, 2.18]]) f(a, b, y0, y1, 7.62, 7.66, mat.frame);
     // --- Tabiques (10 cm)
@@ -2032,6 +2038,7 @@ function buildP1() {
     wall('H', 11.46, 11.56, 3.91, 6.91, [], 0, HP);                                               // H2 | B1
     wall('H', 13.34, 13.44, 3.91, 6.91, [], 0, HP);                                               // B1 | cocina
     wall('H', 13.56, 13.66, 1.48, 2.76, [], 0, HP);                                               // estudio | recibidor
+    wall('H', 15.93, 16.03, 3.81, 7.45, [door(6.35, 7.15)], 0, HP);                              // cocina cerrada: puerta al final de la encimera
     // --- Suelos y baños revestidos
     for (const r of P1_ROOMS) floor(r[3], r[4], r[5], r[6], r[7]);
     clad('H', 4.45, 4.45 + CL, 0.35, 3.81, [], HP); clad('H', 6.63 - CL, 6.63, 0.35, 3.81, [door(2.86, 3.71)], HP);
@@ -2043,18 +2050,20 @@ function buildP1() {
     [[0, 7.25, 4.10, 13.0], [0, 7.80, 13.0, 13.66], [1.38, 7.80, 13.66, 15.70], [1.18, 7.80, 15.70, 20.35]]
       .forEach(([u0, u1, v0, v1]) => box(u0, u1, HP + 0.01, HP + 0.07, v0, v1, mat.ceiling));
     boxTo = p1Detail;
+    buildCove(1.53, 7.45, 16.03, 20.00, HP, p1Ceil, p1Detail, 0.45);                             // candileja LED, como en la planta 2 (techo más bajo: brillo más suave)
+    const inSalon = (u, v) => u > 1.53 && u < 7.45 && v > 16.03 && v < 20.0;
     // --- Ventanas: cortinas, estores y luz natural
     dressWindows([
       ['H', 20.00, -1, 2.36, 7.28, 0, 2.4],               // salón: ventanal a la terraza
       ['V', 7.45, -1, 17.35, 19.30, 0.9, 2.2],            // salón (2 m)
-      ['V', 7.45, -1, 13.94, 14.91, 0.9, 2.2, 'alto'],    // cocina (junto a la columna del frigorífico)
+      ['V', 7.45, -1, 14.15, 15.05, 0, 2.2, 'alto'],      // cocina: puerta-ventana al patio (sin cortina)
       ['V', 6.91, -1, 6.72, 7.67, 0, 2.2],                // H1: puerta-ventana al patio
       ['V', 6.91, -1, 10.18, 11.17, 0.9, 2.2],            // H2
       ['V', 6.91, -1, 11.55, 12.55, 0.9, 2.2, 'alto'],    // B1
       ['V', 0.35, +1, 7.34, 8.24, 1.75, 2.2, 'alto'],     // vestidor (alta, sobre la escalera)
       ['V', 0.35, +1, 9.26, 10.56, 1.75, 2.2, 'alto'],    // lavado (alta)
       ['V', 0.35, +1, 11.26, 12.54, 0.9, 2.2, 'estor'],   // estudio (el escritorio va debajo)
-    ], () => HP, p1Detail);
+    ], (u, v) => inSalon(u, v) ? HP - COVE_D : HP, p1Detail);
     // --- Plafones y luces de noche
     for (const [u, v] of [[2.60, 14.80], [3.28, 11.0], [3.28, 12.8], [3.28, 8.0], [5.40, 12.45], [2.60, 5.50], [1.50, 10.0], [1.50, 7.90], [5.40, 6.20], [5.40, 9.70], [1.50, 12.30]]) ceilingLight(u, v, HP - 0.02);
     for (const [u, v] of [[2.60, 14.80], [3.28, 11.6], [5.40, 12.45], [2.60, 5.50], [1.50, 10.0]]) lampLight(u, HP - 0.2, v, 9);
@@ -2070,15 +2079,25 @@ function buildP1() {
     for (const u of [4.48, 5.05, 5.45, 6.25]) f(u - 0.003, u + 0.003, 1.52, HP - 0.02, 13.79, 13.795, fm.groove);
     f(6.75, 7.45, 0.02, HP, 13.44, 14.02, fm.kWhite);                                             // columna del frigorífico
     f(6.75, 7.45, 1.95, 1.955, 14.02, 14.025, fm.groove); f(7.10, 7.105, 0.10, 1.90, 14.02, 14.025, fm.groove);
-    // península con fregadero doble, desde el muro del recibidor, y dos taburetes
-    f(3.91, 6.15, 0.10, 0.88, 14.98, 15.62, fm.kGrey);
-    rbox(3.91, 6.20, 0.88, 0.92, 14.95, 15.75, fm.quartz, 0.008);
-    f(4.45, 4.85, 0.86, 0.925, 15.05, 15.48, fm.steel); f(4.90, 5.30, 0.86, 0.925, 15.05, 15.48, fm.steel);
-    cyl(4.875, 15.02, 0.015, 0.92, 1.25, fm.steel, 12); f(4.865, 4.885, 1.23, 1.25, 15.02, 15.20, fm.steel);
-    stool(5.05, 16.05); stool(5.65, 16.05);
-    pendant(4.70, 15.35, 1.75, HP); pendant(5.60, 15.35, 1.75, HP);
-    lampLight(5.15, 1.6, 15.35, 14);
-    fruitBowl(5.75, 15.40, 0.92);
+    // la encimera da la vuelta a la cocina en U: gira por la pared del recibidor y sigue por el tabique del salón
+    // hasta la puerta, con el fregadero doble; los muebles altos, hasta el techo, siguen el mismo recorrido
+    f(3.91, 4.51, 0.10, 0.88, 14.04, 15.33, fm.kWhite);                                           // bajos: pared del recibidor
+    f(3.91, 6.25, 0.10, 0.88, 15.33, 15.93, fm.kWhite);                                           // bajos: tabique del salón
+    for (const v of [14.65]) f(4.51, 4.515, 0.12, 0.86, v - 0.003, v + 0.003, fm.groove);
+    for (const u of [4.51, 5.10, 5.68]) f(u - 0.003, u + 0.003, 0.12, 0.86, 15.325, 15.33, fm.groove);
+    rbox(3.91, 4.54, 0.88, 0.92, 14.04, 15.33, fm.quartz, 0.008);                                 // encimera en codo
+    rbox(3.91, 6.25, 0.88, 0.92, 15.30, 15.93, fm.quartz, 0.008);
+    f(3.91, 3.93, 0.92, 1.50, 13.46, 15.93, fm.quartz); f(3.93, 6.25, 0.92, 1.50, 15.91, 15.93, fm.quartz); // frontales
+    f(4.55, 4.95, 0.86, 0.925, 15.42, 15.85, fm.steel); f(5.00, 5.40, 0.86, 0.925, 15.42, 15.85, fm.steel); // fregadero doble
+    cyl(4.975, 15.88, 0.015, 0.92, 1.25, fm.steel, 12); f(4.965, 4.985, 1.23, 1.25, 15.70, 15.88, fm.steel);
+    f(3.91, 4.26, 1.50, HP, 13.79, 15.93, fm.kGrey);                                              // altos: pared del recibidor
+    f(4.26, 6.25, 1.50, HP, 15.58, 15.93, fm.kGrey);                                              // altos: tabique del salón
+    for (const v of [14.40, 15.00]) f(4.26, 4.265, 1.52, HP - 0.02, v - 0.003, v + 0.003, fm.groove);
+    for (const u of [4.86, 5.46]) f(u - 0.003, u + 0.003, 1.52, HP - 0.02, 15.575, 15.58, fm.groove);
+    const underLed = mkShade(0xfff6e8);                                                           // luz bajo los altos (de noche)
+    f(3.93, 6.73, 1.475, 1.495, 13.70, 13.76, underLed); f(4.20, 4.24, 1.475, 1.495, 13.80, 15.90, underLed); f(4.28, 6.23, 1.475, 1.495, 15.50, 15.56, underLed);
+    ceilingLight(5.70, 14.70, HP - 0.02); lampLight(5.70, HP - 0.3, 14.70, 14);                   // plafón en el centro
+    fruitBowl(5.85, 15.62, 0.92);
     // --- Salón: mueble de la tele en la pared ciega, sofá mirando al ventanal, chaise longue y mesa de centro
     f(1.53, 1.95, 0.02, 0.45, 16.05, 19.85, fm.oak);
     f(1.53, 1.57, 0.95, 1.65, 17.50, 18.90, fm.screen);                                           // tele
@@ -2089,21 +2108,24 @@ function buildP1() {
     rbox(2.20, 2.40, 0.30, 0.62, 16.92, 17.55, fm.sofa, 0.05); rbox(3.55, 3.75, 0.30, 0.62, 16.92, 17.55, fm.sofa, 0.05);
     for (const [a, b] of [[2.40, 2.975], [2.975, 3.55]]) rbox(a + 0.01, b - 0.01, 0.30, 0.47, 16.92, 17.52, fm.sofa, 0.06);
     for (const [a, b, m] of [[2.50, 2.95, fm.linen], [3.05, 3.45, fm.ochre]]) rbox(a, b, 0.47, 0.80, 16.92, 17.08, m, 0.06);
-    rbox(3.95, 4.65, 0.02, 0.32, 17.55, 19.05, fm.sofa, 0.06);                                    // chaise longue
-    rbox(4.45, 4.65, 0.32, 0.80, 17.55, 18.20, fm.sofa, 0.06);
-    rbox(3.95, 4.45, 0.32, 0.45, 17.60, 19.00, fm.sofa, 0.06);
-    rbox(4.30, 4.45, 0.45, 0.70, 17.65, 18.10, fm.linen, 0.05);
+    rbox(3.95, 4.65, 0.02, 0.30, 17.45, 19.25, fm.sofa, 0.05);                                    // sofá mirando a la tele: base
+    rbox(4.43, 4.65, 0.30, 0.82, 17.45, 19.25, fm.sofa, 0.06);                                    // respaldo
+    rbox(3.95, 4.43, 0.30, 0.62, 17.45, 17.65, fm.sofa, 0.05); rbox(3.95, 4.43, 0.30, 0.62, 19.05, 19.25, fm.sofa, 0.05); // brazos
+    for (const [a, b] of [[17.65, 18.35], [18.35, 19.05]]) {
+      rbox(3.97, 4.43, 0.30, 0.47, a + 0.01, b - 0.01, fm.sofa, 0.06);                            // asientos
+      rbox(4.27, 4.43, 0.47, 0.78, a + 0.02, b - 0.02, fm.sofa, 0.06);                            // cojines del respaldo
+    }
+    rbox(4.15, 4.27, 0.47, 0.72, 17.75, 18.15, fm.linen, 0.05); rbox(4.15, 4.27, 0.47, 0.72, 18.60, 18.95, fm.ochre, 0.05);
     cyl(4.25, 17.00, 0.25, 0.02, 0.50, fm.oak, 32); tableLamp(4.25, 17.00, 0.50); lampLight(4.25, 1.0, 17.00, 9);
     rbox(2.55, 3.45, 0.02, 0.40, 18.05, 18.85, fm.oak, 0.02); bookStack(3.0, 18.45, 0.40, 3, 21); // mesa de centro
     floorLamp(2.10, 19.65); lampLight(2.10, 1.45, 19.65, 10);
-    lampLight(3.2, 1.8, 18.2, 10);
     // comedor de 6 junto a la ventana lateral
     f(5.80, 6.55, 0.73, 0.76, 16.95, 19.40, fm.oak);
     f(5.85, 6.50, 0.02, 0.73, 17.10, 17.14, fm.black); f(5.85, 6.50, 0.02, 0.73, 19.21, 19.25, fm.black);
     for (const v of [17.30, 18.15, 19.00]) { chair(5.40, v, Math.PI / 2); chair(6.95, v, -Math.PI / 2); }
     vase(6.18, 18.15, 0.76, 0.28);
     pendant(6.18, 17.70, 1.65, HP); pendant(6.18, 18.65, 1.65, HP); lampLight(6.18, 1.5, 18.15, 14);
-    plant(7.15, 19.72); plant(4.95, 19.75, 1.0);
+    plant(7.15, 19.72); plant(5.85, 19.72, 1.0);                                                  // la hoja abierta queda libre
     // --- Recibidor: zapatero y espejo contra el muro de la cocina
     f(3.46, 3.81, 0.02, 0.90, 14.20, 15.30, fm.white);
     f(3.79, 3.81, 1.15, 2.00, 14.30, 15.20, fm.mirror);
@@ -2120,28 +2142,28 @@ function buildP1() {
     f(4.40, 6.40, 0.02, 0.03, 9.95, 11.20, fm.rugWool);
     f(6.45, 6.89, 0.02, 0.45, 10.25, 11.10, fm.oak);
     lampLight(5.40, 1.2, 9.60, 7);
-    // --- Estudio: escritorio con portátil bajo la ventana y el resto, biblioteca
+    // --- Estudio: escritorio con portátil bajo la ventana y librería hasta el techo en la pared del lavado
     f(0.37, 0.97, 0.72, 0.75, 11.40, 12.95, fm.oak);
     f(0.39, 0.95, 0.02, 0.72, 11.40, 11.44, fm.white); f(0.39, 0.95, 0.02, 0.72, 12.91, 12.95, fm.white);
     f(0.45, 0.80, 0.75, 0.765, 11.95, 12.35, fm.greyLt); f(0.44, 0.46, 0.765, 0.99, 11.95, 12.35, fm.screen); // portátil abierto
     chair(1.30, 12.15, -Math.PI / 2, fm.black);
     tableLamp(0.60, 11.62, 0.75); lampLight(0.60, 1.2, 11.62, 7);
     bookcase(0.37, 2.64, 11.07, 11.32, 2.40, 'u', 60);                                            // pared del lavado
-    bookcase(2.33, 2.66, 11.34, 12.52, 2.40, 'v', 70);                                            // pared del pasillo (hasta la puerta)
-    bookcase(0.37, 1.75, 13.23, 13.56, 2.40, 'u', 80);                                            // pared del recibidor
     f(1.05, 2.25, 0.02, 0.03, 11.55, 12.95, fm.rugWool);
     // --- Vestidor: armario de 1,50 × 0,60, espejo bajo la ventana alta y banco
     wardrobe(0.35, 1.85, 6.73, 7.33, HP);
     f(0.35, 0.37, 0.10, 1.70, 7.40, 8.20, fm.mirror);
     rbox(1.10, 1.90, 0.02, 0.45, 8.45, 8.90, fm.linen, 0.04);
-    // --- Lavado: lavadora y secadora junto a la fachada, pila y escobero
-    for (const v of [9.70, 10.30]) placeRotated(0.65, v, Math.PI / 2, () => frontLoader(CX - 0.30, CX + 0.30, CZ + 0.29));
-    f(0.35, 0.95, 1.35, 1.70, 9.40, 10.62, fm.white);                                              // armario sobre las máquinas
-    f(1.00, 2.20, 0.02, 0.87, 9.07, 9.67, fm.white);
-    rbox(1.00, 2.22, 0.87, 0.90, 9.07, 9.69, fm.quartz, 0.008);
-    f(1.35, 1.90, 0.86, 0.905, 9.15, 9.58, fm.steel); cyl(1.625, 9.12, 0.015, 0.90, 1.18, fm.steel, 12);
-    f(1.00, 2.20, 1.50, HP, 9.07, 9.42, fm.white);                                                 // altos hasta el techo
-    f(1.10, 1.70, 0.02, 2.20, 10.40, 10.97, fm.white);                                             // escobero
+    // --- Lavado: todo en la pared del fondo (columna lavadora + secadora, encimera con pila y escobero); la zona de la
+    //     puerta y la de delante de la columna quedan libres
+    frontLoader(0.42, 1.02, 9.67); frontLoader(0.42, 1.02, 9.67, 0.85);                          // columna, frente hacia la estancia
+    f(0.40, 1.04, 1.72, 1.75, 9.07, 9.67, fm.white);                                               // balda sobre la columna (bajo la ventana alta)
+    f(1.04, 1.90, 0.02, 0.87, 9.07, 9.67, fm.white);                                               // mueble bajo
+    rbox(1.04, 1.92, 0.87, 0.90, 9.07, 9.69, fm.quartz, 0.008);
+    f(1.20, 1.74, 0.86, 0.905, 9.15, 9.58, fm.steel); cyl(1.47, 9.12, 0.015, 0.90, 1.18, fm.steel, 12); // pila de lavar
+    f(1.04, 1.90, 1.50, HP, 9.07, 9.42, fm.white);                                                 // altos hasta el techo
+    f(1.92, 2.52, 0.02, HP, 9.07, 9.65, fm.white);                                                 // escobero hasta el techo
+    f(2.215, 2.225, 0.06, HP - 0.04, 9.65, 9.655, fm.groove);
     // --- Baño 2 (suite): ducha de 1,02 × 1,91, inodoro en la pared del lavabo y el espejo, bidé enfrente
     f(0.35, 1.37, 0.02, 0.05, 4.45, 6.36, fm.stone);
     f(1.37, 1.40, 0.05, 2.00, 4.45, 5.25, mat.glass);
@@ -2152,9 +2174,10 @@ function buildP1() {
     // --- Baño 1: ducha a lo largo de la fachada, inodoro y lavabo en la pared de la cocina
     f(6.00, 6.91, 0.02, 0.05, 11.56, 13.34, fm.stone);
     f(5.98, 6.00, 0.05, 2.00, 11.56, 12.45, mat.glass);
-    showerSet(6.91, -1, 12.95);
-    wc(5.30, 13.34, 'n');
+    showerSetH(11.56, +1, 6.45);                                                                  // grifería en la pared del fondo de la ducha
+    wc(5.30, 13.26, 'n');                                                                         // la cisterna queda dentro del tabique de la cocina
     vanity(3.95, 4.75, 12.84, 13.34, 1); f(4.00, 4.70, 1.10, 1.90, 13.32, 13.34, fm.mirror);
+    f(4.33, 4.37, 1.03, 1.06, 13.16, 13.34, fm.steel); f(4.45, 4.47, 1.12, 1.20, 13.30, 13.34, fm.steel); // grifo del lavabo, en la pared del fondo
   });
   const prevLabel = labelTo; labelTo = LB.p1;
   for (const r of P1_ROOMS) if (r[2]) {
@@ -2166,7 +2189,7 @@ function buildP1() {
 function roomAtP1(u, v) {
   const r = P1_ROOMS.find(r => u >= r[3] && u <= r[4] && v >= r[5] && v <= r[6]);
   if (r) return P1_NAMES[r[0]];
-  if (u > 7.25 && v > 6.77 && v < 13.08) return 'Patio';
+  if ((u > 7.25 && v > 6.77 && v < 13.0) || (u > 7.80 && v >= 13.0 && v < SLOPE0)) return 'Patio';
   if (v > 20.35) return 'Terraza';
   if (u < 0) return 'Rellano de la escalera';
   if (v > 13.66 && v < 15.70) return 'Porche de entrada';
@@ -2184,7 +2207,7 @@ const patioDeco = new THREE.Group(); patioDeco.position.y = LOW; scene.add(patio
 buildInto(patioDeco, patioDeco, OBST.p1, () => {
   const pot = M(0xd8d2c6, { roughness: 0.9 }), soil = M(0x5b4636, { roughness: 1 });
   const leaf = M(0x5f8f4e, { roughness: 1 }), leaf2 = M(0x7aa35c, { roughness: 1 }), olive = M(0x8a9b6a, { roughness: 1 });
-  [7.3, 8.3, 9.3, 10.3, 11.3, 12.3].forEach((v, i) => {
+  [7.3, 8.3, 9.3, 10.3, 11.3, 12.3, 13.3, 14.3].forEach((v, i) => {
     rbox(10.10, 10.60, 0.04, 0.60, v - 0.25, v + 0.25, pot, 0.03);
     sphere(10.35, 0.95, v, 0.38, i % 2 ? leaf2 : leaf, 16).scale.y = 0.85;
   });
@@ -2194,9 +2217,54 @@ buildInto(patioDeco, patioDeco, OBST.p1, () => {
   for (const [du, y, dv, r] of [[0, 2.35, 0, 0.62], [0.35, 2.15, 0.2, 0.42], [-0.35, 2.2, -0.15, 0.45], [0.1, 2.6, -0.3, 0.38]]) sphere(OU + du, y, OV + dv, r, olive, 16).scale.y = 0.8;
   f(7.35, 7.80, 0.40, 0.45, 9.60, 11.00, fm.oak); f(7.40, 7.75, 0.04, 0.40, 9.70, 9.76, fm.black); f(7.40, 7.75, 0.04, 0.40, 10.84, 10.90, fm.black);
   for (const v of [11.6, 12.4]) { cyl(7.60, v, 0.22, 0.04, 0.45, pot, 24); sphere(7.60, 0.70, v, 0.28, leaf2, 14).scale.y = 0.9; }
+  cyl(8.10, 13.75, 0.24, 0.04, 0.55, pot, 24); sphere(8.10, 0.85, 13.75, 0.32, leaf, 14).scale.y = 0.9;   // junto a la puerta de la cocina
   // no se atraviesan al recorrer
-  addObstacle('H', 10.10, 10.70, 7.0, 12.6); addObstacle('H', 8.55, 9.45, 8.25, 9.15);
+  addObstacle('H', 10.10, 10.70, 7.0, 14.6); addObstacle('H', 7.84, 8.36, 13.49, 14.01); addObstacle('H', 8.55, 9.45, 8.25, 9.15);
   addObstacle('H', 7.25, 7.80, 9.6, 11.0); addObstacle('H', 7.35, 7.85, 11.35, 12.65);
+});
+
+// Terraza de la planta 1, sobre el garaje (fuera; se ve con la planta 2 y la 1): sofá de teca con mesa baja y butaca,
+// jardineras bajas junto a la barandilla y una ducha de piscina de acero inoxidable sobre una tarima a la derecha
+const terraceDeco = new THREE.Group(); terraceDeco.position.y = LOW; p1Ext.add(terraceDeco);
+buildInto(terraceDeco, terraceDeco, OBST.p1, () => {
+  const teak = M(0x9a6b45, { roughness: 0.7 }), cush = M(0xe9e4da, { roughness: 1 }), sage = M(0x4f6f6a, { roughness: 1 });
+  const planterM = M(0x3a3b3d, { roughness: 0.7 }), grass = M(0x8aa65a, { roughness: 1 }), grass2 = M(0xa7b874, { roughness: 1 });
+  const inox = M(0xd4d8dc, { roughness: 0.18, metalness: 0.9 }), pot = M(0xd8d2c6, { roughness: 0.9 }), leaf = M(0x5f8f4e, { roughness: 1 });
+  f(0.55, 3.75, 0.03, 0.04, 22.10, 24.00, M(0xcfc6b6, { roughness: 1 }));                  // alfombra de exterior
+  rbox(0.60, 2.80, 0.04, 0.36, 22.20, 23.00, teak, 0.02);                                  // sofá: base
+  rbox(0.60, 2.80, 0.36, 0.80, 22.20, 22.38, teak, 0.02);                                  // respaldo
+  rbox(0.60, 0.78, 0.36, 0.62, 22.38, 23.00, teak, 0.02); rbox(2.62, 2.80, 0.36, 0.62, 22.38, 23.00, teak, 0.02); // brazos
+  for (const [a, b] of [[0.78, 1.39], [1.39, 2.01], [2.01, 2.62]]) {
+    rbox(a + 0.01, b - 0.01, 0.36, 0.50, 22.40, 22.98, cush, 0.05);                        // asientos
+    rbox(a + 0.03, b - 0.03, 0.50, 0.80, 22.38, 22.55, cush, 0.05);                        // respaldos
+  }
+  rbox(1.00, 1.35, 0.50, 0.76, 22.55, 22.66, sage, 0.04); rbox(2.05, 2.40, 0.50, 0.76, 22.55, 22.66, fm.ochre, 0.04);
+  rbox(1.15, 2.25, 0.04, 0.38, 23.30, 23.80, teak, 0.02); vase(1.70, 23.55, 0.38, 0.22);  // mesa baja
+  rbox(2.95, 3.65, 0.04, 0.36, 23.05, 23.75, teak, 0.02);                                  // butaca mirando al sofá
+  rbox(3.47, 3.65, 0.36, 0.80, 23.05, 23.75, teak, 0.02);
+  rbox(2.97, 3.47, 0.36, 0.50, 23.10, 23.70, cush, 0.05); rbox(3.32, 3.47, 0.50, 0.78, 23.12, 23.68, cush, 0.05);
+  // jardineras bajas con gramíneas junto a la barandilla delantera
+  for (const [u0, u1] of [[0.30, 2.90], [4.20, 6.40]]) {
+    rbox(u0, u1, 0.04, 0.45, 24.12, 24.50, planterM, 0.02);
+    for (let u = u0 + 0.22, i = 0; u < u1 - 0.1; u += 0.42, i++) sphere(u, 0.62, 24.31, 0.20, i % 2 ? grass2 : grass, 12).scale.set(1, 1.6, 0.8);
+  }
+  cyl(2.65, 20.80, 0.24, 0.04, 0.60, pot, 24); sphere(2.65, 0.95, 20.80, 0.34, leaf, 14).scale.y = 0.9; // maceta bajo el porche
+  cyl(7.35, 20.80, 0.24, 0.04, 0.60, pot, 24); sphere(7.35, 0.95, 20.80, 0.34, leaf, 14).scale.y = 0.9;
+  // ducha de piscina: tarima de teca, columna de inoxidable con brazo curvo, rociador, mando y lavapiés
+  for (let i = 0; i < 8; i++) { const v = 22.38 + i * 0.11; f(6.72, 7.66, 0.06, 0.09, v, v + 0.085, teak); }
+  f(6.80, 6.86, 0.04, 0.06, 22.38, 23.25, teak); f(7.52, 7.58, 0.04, 0.06, 22.38, 23.25, teak);
+  cyl(7.50, 22.80, 0.11, 0.09, 0.11, inox, 32);
+  rbox(7.465, 7.535, 0.11, 2.18, 22.765, 22.835, inox, 0.03);                              // columna
+  const arc = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 12, 24, Math.PI / 2), inox); // brazo curvo
+  arc.position.set(7.32 - CX, 2.18, 22.80 - CZ); arc.castShadow = true; addTo.add(arc);
+  rbox(7.12, 7.32, 2.335, 2.385, 22.775, 22.825, inox, 0.02);
+  cyl(7.08, 22.80, 0.14, 2.30, 2.33, inox, 32);                                            // rociador
+  cyl(7.45, 22.80, 0.035, 1.08, 1.14, inox, 16); f(7.40, 7.45, 1.10, 1.12, 22.77, 22.83, inox); // mando
+  f(7.38, 7.465, 0.42, 0.45, 22.785, 22.815, inox);                                       // lavapiés
+  // no se atraviesan al recorrer
+  addObstacle('H', 0.60, 2.80, 22.20, 23.00); addObstacle('H', 1.15, 2.25, 23.30, 23.80); addObstacle('H', 2.95, 3.65, 23.05, 23.75);
+  addObstacle('H', 0.30, 2.90, 24.12, 24.50); addObstacle('H', 4.20, 6.40, 24.12, 24.50); addObstacle('H', 7.40, 7.60, 22.70, 22.90);
+  addObstacle('H', 2.41, 2.89, 20.56, 21.04); addObstacle('H', 7.11, 7.59, 20.56, 21.04);
 });
 
 const prevBoxTo = boxTo; boxTo = scene;
@@ -2292,10 +2360,23 @@ function buildGarage() {
       for (const [du, h, m] of [[0.3, 0.35, boxA], [0.85, 0.45, boxB]]) f(a + du, a + du + 0.45, 0.02, 0.02 + h, 17.35, 17.80, m); // cajas en el suelo
     }
     // banco de trabajo junto a la pared de la escalera y cargador del coche eléctrico
-    f(0.30, 0.90, 0.85, 0.90, 18.40, 19.80, fm.oak);
-    f(0.32, 0.88, 0.02, 0.85, 18.42, 18.46, fm.steel); f(0.32, 0.88, 0.02, 0.85, 19.74, 19.78, fm.steel);
-    f(0.30, 0.32, 1.10, 1.90, 18.40, 19.80, fm.greyLt);
-    for (const [v, h] of [[18.6, 0.3], [18.9, 0.22], [19.2, 0.35], [19.5, 0.25]]) f(0.32, 0.35, 1.45 - h / 2, 1.45 + h / 2, v - 0.03, v + 0.03, fm.black);
+    f(0.30, 0.90, 0.85, 0.90, 18.25, 19.45, fm.oak);
+    f(0.32, 0.88, 0.02, 0.85, 18.27, 18.31, fm.steel); f(0.32, 0.88, 0.02, 0.85, 19.39, 19.43, fm.steel);
+    f(0.30, 0.32, 1.10, 1.90, 18.25, 19.45, fm.greyLt);
+    for (const [v, h] of [[18.45, 0.3], [18.75, 0.22], [19.05, 0.35], [19.30, 0.25]]) f(0.32, 0.35, 1.45 - h / 2, 1.45 + h / 2, v - 0.03, v + 0.03, fm.black);
+    // hueco entre el muro y el pilar: maquinaria de la aerotermia y de las placas solares
+    const appl = M(0xf2f2f0, { roughness: 0.45 }), greyBox = M(0x9aa0a6, { roughness: 0.5 }), copper = M(0xb87333, { roughness: 0.4, metalness: 0.7 });
+    rbox(0.34, 0.96, 0.02, 1.85, 20.45, 21.07, appl, 0.03);                                  // depósito de ACS con módulo hidráulico
+    f(0.96, 0.965, 1.45, 1.70, 20.60, 20.92, fm.screen);                                      // pantalla de control
+    f(0.30, 0.62, 1.15, 1.95, 19.60, 20.25, appl); f(0.62, 0.625, 1.70, 1.80, 19.80, 20.05, fm.screen); // unidad interior de la aerotermia
+    for (const [a, b] of [[21.25, 21.70], [21.80, 22.25]]) {                                  // inversores de las placas
+      f(0.30, 0.50, 1.25, 1.85, a, b, greyBox); f(0.50, 0.505, 1.60, 1.70, a + 0.15, b - 0.15, fm.screen);
+    }
+    f(0.30, 0.52, 0.02, 1.05, 21.25, 21.85, fm.white); f(0.52, 0.525, 0.80, 0.90, 21.45, 21.65, fm.screen); // batería
+    f(0.30, 0.42, 2.05, 2.25, 19.60, 22.25, greyBox);                                         // canaleta de cables
+    for (const u of [0.50, 0.80]) cyl(u, 20.60, 0.02, 1.85, HG, copper, 8);                   // tuberías al techo
+    for (const v of [19.75, 20.10]) cyl(0.45, v, 0.02, 1.95, HG, copper, 8);
+    addObstacle('H', 0.30, 1.00, 19.60, 22.25);
     f(7.30, 7.42, 1.05, 1.45, 21.85, 22.15, fm.white); f(7.29, 7.30, 1.22, 1.30, 21.95, 22.05, fm.screen);
     cyl(7.34, 22.00, 0.015, 0.40, 1.05, fm.black, 8);
     // el muro de contención del talud no se atraviesa al salir a la calle
@@ -2305,6 +2386,7 @@ function buildGarage() {
   label(['Garaje', '56,81 m² · 2 plazas'], 4.6, 19.0, GAR + 1.2, 0.9);
   label(['Trastero 1'], 2.0, 17.2, GAR + 1.0, 0.7);
   label(['Trastero 2'], 5.65, 17.2, GAR + 1.0, 0.7);
+  label(['Aerotermia', 'e inversores'], 0.75, 21.0, GAR + 2.4, 0.6);
   labelTo = prevLabel;
 }
 
@@ -2317,7 +2399,8 @@ const FLOOR_Y = { p2: 0, p1: LOW, gar: GAR };
 const WALK = {
   p2: WALKABLE,
   // interior, porche, pasillo exterior, terraza, rellano R2 (la escalera es el límite) y patio lateral
-  p1: [[0.35, 7.45, 4.45, 20.00], [-0.05, 1.50, 13.60, 15.80], [0, 1.20, 15.60, 20.45], [0, 7.80, 20.30, 24.55], [su0, 0.10, 11.35, 15.55], [6.85, 10.65, 6.80, 13.05]],
+  p1: [[0.35, 7.45, 4.45, 20.00], [-0.05, 1.50, 13.60, 15.80], [0, 1.20, 15.60, 20.45], [0, 7.80, 20.30, 24.55], [su0, 0.10, 11.35, 15.55],
+       [6.85, 10.65, 6.80, SLOPE0 - 0.05], [4.20, 5.50, 19.90, 20.45]],                    // … patio hasta la cocina y salida a la terraza
   // garaje y trasteros, paso al pie de la escalera y zona delantera hasta la valla de la calle
   gar: [[0.30, 7.42, 16.30, 24.28], [su0, 0.50, 23.15, STREET - 0.20], [su0, RIGHT - 0.05, 24.62, STREET - 0.20]],
 };
